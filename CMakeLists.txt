@@ -75,3 +75,10 @@ if(VV_FLAVOR STREQUAL "cov")
            -P ${CMAKE_SOURCE_DIR}/tests/cmake/tidy.cmake)
   set_tests_properties(tidy PROPERTIES FIXTURES_REQUIRED build)
 endif()
+
+if(VV_FLAVOR STREQUAL "cov")
+  foreach(f asan release)
+    add_test(NAME ${f} COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DBIN=${CMAKE_BINARY_DIR}/_${f} -DFLAVOR=${f}
+             -DCXX=${CMAKE_CXX_COMPILER} -P ${CMAKE_SOURCE_DIR}/tests/cmake/subbuild.cmake)
+  endforeach()
+endif()
