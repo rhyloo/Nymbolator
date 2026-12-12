@@ -25,9 +25,11 @@ else()
   message(FATAL_ERROR "VV_FLAVOR desconocido: ${VV_FLAVOR}")
 endif()
 
+add_library(vvcore INTERFACE)
+target_include_directories(vvcore INTERFACE src)
+
 add_library(vvui STATIC src/window.cpp)
-target_include_directories(vvui PUBLIC src)
-target_link_libraries(vvui PUBLIC Qt6::Widgets)
+target_link_libraries(vvui PUBLIC vvcore Qt6::Widgets)
 
 add_executable(vhdlview src/main.cpp)
 target_link_libraries(vhdlview PRIVATE vvui)
@@ -54,6 +56,7 @@ endfunction()
 
 if(NOT VV_FLAVOR STREQUAL "release")
   vv_test(t_main src/main.cpp tests/main_hook.cpp)
+  vv_test(t_text tests/t_text.cpp)
 endif()
 
 if(VV_FLAVOR STREQUAL "cov")
