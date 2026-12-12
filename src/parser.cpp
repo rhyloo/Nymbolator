@@ -25,6 +25,8 @@ public:
     while (!end()) {
       if (kw("entity")) {
         entity();
+      } else if (kw("architecture")) {
+        architecture();
       } else if (kwIn({"package", "configuration", "context"})) {
         unit();
       } else {
@@ -42,9 +44,10 @@ private:
     return !failed_ && toks_[i].kind == Tok::Id && ci_equal(toks_[i].text, k);
   }
   [[nodiscard]] bool kw(std::string_view k) const { return kwAt(pos_, k); }
-  [[nodiscard]] bool kwIn(std::initializer_list<std::string_view> ks) const {
-    return std::any_of(ks.begin(), ks.end(), [&](std::string_view k) { return kw(k); });
+  [[nodiscard]] bool kwAtIn(std::size_t i, std::initializer_list<std::string_view> ks) const {
+    return std::any_of(ks.begin(), ks.end(), [&](std::string_view k) { return kwAt(i, k); });
   }
+  [[nodiscard]] bool kwIn(std::initializer_list<std::string_view> ks) const { return kwAtIn(pos_, ks); }
   [[nodiscard]] bool delim(std::string_view d) const { return cur().kind == Tok::Delim && cur().text == d; }
   void next() { pos_ += static_cast<std::size_t>(!end()); }
   bool acceptKw(std::string_view k) {
@@ -78,9 +81,14 @@ private:
     const auto o = toks_[b].off;
     return src_.substr(o, toks_[e - 1].off + toks_[e - 1].text.size() - o);
   }
-  void skipBalanced(bool assign = false) {
+  enum class Stop : std::uint8_t { Semi, Assign, Comma, Arrow, SemiIs };
+  [[nodiscard]] bool stopAt(Stop s) const {
+    return delim(";") || (s == Stop::Assign && delim(":=")) || (s == Stop::SemiIs && kw("is")) ||
+           (s >= Stop::Comma && s <= Stop::Arrow && delim(",")) || (s == Stop::Arrow && delim("=>"));
+  }
+  void skipBalanced(Stop stop = Stop::Semi) {
     int depth = 0;
-    while (!end() && !(depth == 0 && (delim(";") || (assign && delim(":="))))) {
+    while (!end() && !(depth == 0 && stopAt(stop))) {
       depth += static_cast<int>(delim("(")) - static_cast<int>(delim(")"));
       if (depth < 0) return;
       next();
@@ -151,7 +159,7 @@ private:
       expectD(":");
       p.dir = mode();
       const std::size_t tb = pos_;
-      skipBalanced(true);
+      skipBalanced(Stop::Assign);
       p.type = span(tb, pos_);
       range(p, tb, pos_);
       if (acceptD(":=")) {
@@ -172,6 +180,152 @@ private:
     expectKw("end");
     skipBalanced();
     expectD(";");
+  }
+  void component(std::vector<Component>& out) {
+    Component c;
+    c.off = cur().off;
+    next();
+    c.name = ident();
+    acceptKw("is");
+    if (acceptKw("generic")) {
+      iface(c.generics);
+      expectD(";");
+    }
+    if (acceptKw("port")) {
+      iface(c.ports);
+      expectD(";");
+    }
+    expectKw("end");
+    expectKw("component");
+    skipStmt();
+    out.push_back(std::move(c));
+  }
+  void subprogram() {
+    skipBalanced(Stop::SemiIs);
+    if (acceptD(";")) return;
+    next();
+    if (kw("new")) {
+      skipStmt();
+      return;
+    }
+    while (!end() && !kw("begin")) {
+      if (kwIn({"function", "procedure", "impure", "pure"})) {
+        subprogram();
+      } else {
+        skipStmt();
+      }
+    }
+    next();
+    while (!end() && !(kw("end") && !kwAtIn(pos_ + 1, {"if", "loop", "case"}))) next();
+    skipStmt();
+  }
+  void sigDecl(std::vector<std::string_view>& out) {
+    next();
+    out.push_back(ident());
+    while (acceptD(",")) out.push_back(ident());
+    skipStmt();
+  }
+  void assocs(std::vector<Assoc>& out) {
+    expectD("(");
+    while (!end() && !delim(")")) {
+      const std::size_t b = pos_;
+      skipBalanced(Stop::Arrow);
+      Assoc a;
+      a.actual = span(b, pos_);
+      if (acceptD("=>")) {
+        a.formal = a.actual;
+        const std::size_t c = pos_;
+        skipBalanced(Stop::Comma);
+        a.actual = span(c, pos_);
+      }
+      out.push_back(a);
+      if (!acceptD(",")) break;
+    }
+    expectD(")");
+  }
+  void instance(Stmt& s, std::vector<Stmt>& out) {
+    if (acceptKw("generic")) {
+      expectKw("map");
+      assocs(s.inst.generics);
+    }
+    if (acceptKw("port")) {
+      expectKw("map");
+      assocs(s.inst.ports);
+    }
+    expectD(";");
+    s.inst.id = ast_.instances++;
+    out.push_back(std::move(s));
+  }
+  void skipProcess() {
+    while (!end() && !(kw("end") && kwAtIn(pos_ + 1, {"process", "postponed"}))) next();
+    skipStmt();
+  }
+  void stmt(std::vector<Stmt>& out) {
+    if (cur().kind != Tok::Id || toks_[pos_ + 1].text != ":") {
+      if (kwIn({"process", "postponed"})) {
+        skipProcess();
+      } else {
+        skipStmt();
+      }
+      return;
+    }
+    Stmt s;
+    s.inst.label = cur().text;
+    s.inst.off = cur().off;
+    next();
+    next();
+    acceptKw("postponed");
+    if (acceptKw("entity")) {
+      const std::string_view first = ident();
+      s.inst.target = first;
+      if (acceptD(".")) {
+        s.inst.lib = first;
+        s.inst.target = ident();
+      }
+      if (acceptD("(")) {
+        s.inst.arch = ident();
+        expectD(")");
+      }
+      instance(s, out);
+    } else if (kw("process")) {
+      skipProcess();
+    } else if (acceptKw("component") ||
+               (cur().kind == Tok::Id && (kwAtIn(pos_ + 1, {"port", "generic"}) || toks_[pos_ + 1].text == ";"))) {
+      s.inst.viaComponent = true;
+      s.inst.target = ident();
+      instance(s, out);
+    } else {
+      skipStmt();
+    }
+  }
+  void stmts(std::vector<Stmt>& out) {
+    while (!end() && !kwIn({"end", "elsif", "else"})) stmt(out);
+  }
+  void architecture() {
+    Arch a;
+    a.file = file_;
+    a.off = cur().off;
+    next();
+    a.name = ident();
+    expectKw("of");
+    a.entity = ident();
+    expectKw("is");
+    while (!end() && !kw("begin")) {
+      if (kw("component")) {
+        component(a.comps);
+      } else if (kw("signal")) {
+        sigDecl(a.sigs);
+      } else if (kwIn({"function", "procedure", "impure", "pure"})) {
+        subprogram();
+      } else {
+        skipStmt();
+      }
+    }
+    expectKw("begin");
+    stmts(a.body);
+    endUnit();
+    std::sort(a.sigs.begin(), a.sigs.end(), ci_less);
+    if (!failed_) ast_.archs.push_back(std::move(a));
   }
   void entity() {
     Entity e;

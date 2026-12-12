@@ -23,6 +23,42 @@ struct Entity {
   std::uint32_t off = 0;
 };
 
+struct Assoc {
+  std::string_view formal, actual;
+};
+
+struct Instance {
+  std::string_view label, target, lib, arch;
+  bool viaComponent = false;
+  std::vector<Assoc> generics, ports;
+  std::uint32_t id = 0;
+  std::uint32_t off = 0;
+};
+
+enum class GenKind : std::uint8_t { None, For, If };
+
+struct Stmt {
+  GenKind gen = GenKind::None;
+  Instance inst;
+  std::string_view header;
+  std::vector<Stmt> body;
+};
+
+struct Component {
+  std::string_view name;
+  std::vector<Port> generics, ports;
+  std::uint32_t off = 0;
+};
+
+struct Arch {
+  std::string_view name, entity;
+  std::vector<Component> comps;
+  std::vector<std::string_view> sigs;
+  std::vector<Stmt> body;
+  std::uint32_t file = 0;
+  std::uint32_t off = 0;
+};
+
 struct Note {
   std::uint32_t off;
   std::string msg;
@@ -30,6 +66,8 @@ struct Note {
 
 struct Ast {
   std::vector<Entity> entities;
+  std::vector<Arch> archs;
+  std::uint32_t instances = 0;
 };
 
 std::vector<Note> parse(std::string_view src, std::uint32_t file, Ast& ast);

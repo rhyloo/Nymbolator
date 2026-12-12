@@ -117,6 +117,120 @@ package e is end;)");
     QCOMPARE(p.notes[3].msg, std::string("se esperaba ;"));
     QCOMPARE(p.notes[4].msg, std::string("se esperaba un identificador"));
   }
+
+  void architecture() {
+    const auto p = run(R"(
+architecture RTL of top is
+  signal b, A : std_logic := '0';
+  constant K : integer := 3;
+  type r is record x : bit; end record;
+  function f(a : integer; b : integer) return integer is
+    variable v : integer;
+  begin
+    if a > b then return a; end if;
+    for i in 0 to 3 loop v := v + 1; end loop;
+    case a is when others => null; end case;
+    return b;
+  end function;
+  procedure p(x : in bit);
+  impure function g return bit is
+    function inner return bit is begin return '1'; end;
+    type t is record a : bit; end record;
+  begin return inner; end;
+  function h is new work.gen generic map (n => 1);
+  component clk_gen is
+    port (clk_in1 : in std_logic; locked : out std_logic);
+  end component;
+  component nop end component;
+  COMPONENT ram generic (D : integer := 4); PORT (a : in std_logic_vector(3 downto 0)); END COMPONENT ram;
+  pure function k return bit is begin return '1'; end function k;
+begin
+  process (clk) begin if rising_edge(clk) then q <= d; end if; end process;
+  u_ram : ram generic map (D => 8) port map (a => addr(3 downto 0), open);
+  pll : clk_gen
+    port map (
+      -- Clock in ports
+      clk_in1 => clk,
+      locked => OPEN
+    );
+  i2c : ENTITY work.i2c_master(logic) GENERIC MAP (input_clk => 100_000_000, bus_clk => 400_000) PORT MAP (clk => clk, sda => sda);
+  x : entity foo port map (a, b => f(c, d), e);
+  y : component bar;
+  z : bar;
+  lbl : process begin wait; end process lbl;
+  p2 : postponed process begin wait; end postponed process;
+  postponed process begin wait; end process;
+  q <= a when s = '1' else b;
+  c1 : q2 <= a;
+  assert x report "y";
+  (a, b) <= x;
+  c2 : (a, b) <= x;
+end architecture RTL;
+architecture a2 of top is begin w : x port map (); end;)");
+    QVERIFY(p.notes.empty());
+    QCOMPARE(p.ast.archs.size(), std::size_t(2));
+    const auto& a = p.ast.archs[0];
+    QCOMPARE(s(a.name), std::string("RTL"));
+    QCOMPARE(s(a.entity), std::string("top"));
+    QCOMPARE(a.file, 7U);
+    QCOMPARE(a.sigs.size(), std::size_t(2));
+    QCOMPARE(s(a.sigs[0]), std::string("A"));
+    QCOMPARE(s(a.sigs[1]), std::string("b"));
+    QCOMPARE(a.comps.size(), std::size_t(3));
+    QCOMPARE(s(a.comps[0].name), std::string("clk_gen"));
+    QCOMPARE(a.comps[0].ports.size(), std::size_t(2));
+    QVERIFY(a.comps[0].ports[1].dir == vv::Dir::Out);
+    QCOMPARE(a.comps[2].generics.size(), std::size_t(1));
+    QVERIFY(a.comps[2].ports[0].bus && a.comps[2].ports[0].width == 4);
+    QCOMPARE(a.body.size(), std::size_t(6));
+    const auto& ram = a.body[0].inst;
+    QVERIFY(a.body[0].gen == vv::GenKind::None);
+    QCOMPARE(s(ram.label), std::string("u_ram"));
+    QCOMPARE(s(ram.target), std::string("ram"));
+    QVERIFY(ram.viaComponent);
+    QCOMPARE(ram.generics.size(), std::size_t(1));
+    QCOMPARE(s(ram.generics[0].formal), std::string("D"));
+    QCOMPARE(s(ram.generics[0].actual), std::string("8"));
+    QCOMPARE(ram.ports.size(), std::size_t(2));
+    QCOMPARE(s(ram.ports[0].actual), std::string("addr(3 downto 0)"));
+    QVERIFY(ram.ports[1].formal.empty());
+    QCOMPARE(s(ram.ports[1].actual), std::string("open"));
+    const auto& pll = a.body[1].inst;
+    QCOMPARE(pll.ports.size(), std::size_t(2));
+    QCOMPARE(s(pll.ports[0].formal), std::string("clk_in1"));
+    QCOMPARE(s(pll.ports[1].actual), std::string("OPEN"));
+    const auto& i2c = a.body[2].inst;
+    QVERIFY(!i2c.viaComponent);
+    QCOMPARE(s(i2c.lib), std::string("work"));
+    QCOMPARE(s(i2c.target), std::string("i2c_master"));
+    QCOMPARE(s(i2c.arch), std::string("logic"));
+    QCOMPARE(s(i2c.generics[1].actual), std::string("400_000"));
+    const auto& x = a.body[3].inst;
+    QVERIFY(x.lib.empty() && x.arch.empty());
+    QCOMPARE(s(x.target), std::string("foo"));
+    QCOMPARE(x.ports.size(), std::size_t(3));
+    QCOMPARE(s(x.ports[1].actual), std::string("f(c, d)"));
+    QCOMPARE(s(a.body[4].inst.target), std::string("bar"));
+    QVERIFY(a.body[4].inst.ports.empty());
+    QCOMPARE(s(a.body[5].inst.target), std::string("bar"));
+    QCOMPARE(a.body[5].inst.id, 5U);
+    QCOMPARE(p.ast.instances, 7U);
+    QVERIFY(p.ast.archs[1].body[0].inst.ports.empty());
+  }
+  void archErrors() {
+    const auto p = run("architecture a of e is begin u : entity work.x port map (a => b; end; entity ok is end;"
+                       "architecture b of e is begin u : entity work.(r) port map (a); end;"
+                       "architecture c of e is begin u : entity x(r port map (a); end;"
+                       "architecture d of e is begin u : x generic (a); end;"
+                       "architecture f of e is component c port (a : in bit); end; begin end;"
+                       "architecture g of e is function f return bit is begin");
+    QCOMPARE(run("architecture a of e is begin process begin").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is signal").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is function f return bit is").notes.size(), std::size_t(1));
+    QCOMPARE(p.ast.entities.size(), std::size_t(1));
+    QCOMPARE(p.ast.archs.size(), std::size_t(0));
+    QCOMPARE(p.notes.size(), std::size_t(6));
+  }
   void truncated() {
     QCOMPARE(run("entity").notes.size(), std::size_t(1));
     QCOMPARE(run("entity x is port (a : in").notes.size(), std::size_t(1));
