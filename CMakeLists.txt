@@ -68,3 +68,10 @@ if(VV_FLAVOR STREQUAL "cov")
            -P ${CMAKE_SOURCE_DIR}/tests/cmake/coverage.cmake)
   set_tests_properties(coverage PROPERTIES FIXTURES_REQUIRED tests)
 endif()
+
+if(VV_FLAVOR STREQUAL "cov")
+  find_program(VV_TIDY NAMES clang-tidy-14 clang-tidy REQUIRED)
+  add_test(NAME tidy COMMAND ${CMAKE_COMMAND} -DTIDY=${VV_TIDY} -DBIN=${CMAKE_BINARY_DIR} -DSRC=${CMAKE_SOURCE_DIR}
+           -P ${CMAKE_SOURCE_DIR}/tests/cmake/tidy.cmake)
+  set_tests_properties(tidy PROPERTIES FIXTURES_REQUIRED build)
+endif()

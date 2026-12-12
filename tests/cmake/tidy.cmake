@@ -1,0 +1,6 @@
+file(GLOB srcs ${SRC}/src/*.cpp)
+execute_process(COMMAND ${TIDY} -p ${BIN} --quiet ${srcs} RESULT_VARIABLE r OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT r EQUAL 0 OR out MATCHES "warning:|error:")
+  message("${out}")
+  message(FATAL_ERROR "clang-tidy con avisos")
+endif()
