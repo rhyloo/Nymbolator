@@ -103,6 +103,87 @@ private slots:
     QCOMPARE(f.names(d.testbenches), std::string("tb "));
     QCOMPARE(f.name(d.top), std::string("tb"));
   }
+
+  void classifyActuals() {
+    const std::vector<std::string_view> vis{"a", "Edge", "s"};
+    std::string_view n;
+    QVERIFY(vv::classify("OPEN", vis, n) == vv::AssocKind::Open);
+    QVERIFY(vv::classify("A", vis, n) == vv::AssocKind::Resolved);
+    QCOMPARE(s(n), std::string("A"));
+    QVERIFY(vv::classify("edge(0)", vis, n) == vv::AssocKind::Partial);
+    QCOMPARE(s(n), std::string("edge"));
+    QVERIFY(vv::classify("s (3 downto 0)", vis, n) == vv::AssocKind::Partial);
+    QVERIFY(vv::classify("unsigned(a)", vis, n) == vv::AssocKind::Expr);
+    QVERIFY(vv::classify("'0'", vis, n) == vv::AssocKind::Expr);
+    QVERIFY(vv::classify("a and s", vis, n) == vv::AssocKind::Expr);
+    QVERIFY(vv::classify("s(0) + 1", vis, n) == vv::AssocKind::Expr);
+    QVERIFY(vv::classify("s(0", vis, n) == vv::AssocKind::Expr);
+    QVERIFY(vv::classify("s|t", vis, n) == vv::AssocKind::Expr);
+    QVERIFY(vv::classify("Z9_x", {"z9_X"}, n) == vv::AssocKind::Resolved);
+  }
+  void fixtureLevel() {
+    const vv::Project p = vv::loadProject(VV_FIXTURE);
+    const vv::Design d = vv::elaborate(p);
+    const vv::Level l = vv::buildLevel(d, d.root(d.top));
+    QVERIFY(l.diags.empty());
+    QCOMPARE(l.ports.size(), std::size_t(20));
+    QCOMPARE(l.blocks.size(), std::size_t(9));
+    QCOMPARE(l.blocks[0].label, std::string("xclk_pll : clk_generator"));
+    QVERIFY(l.blocks[0].kind == vv::BlockKind::BlackBox && !l.blocks[0].enterable());
+    QCOMPARE(l.blocks[2].label, std::string("SSEG_CONTROLLER : sseg_controller"));
+    QVERIFY(l.blocks[2].kind == vv::BlockKind::Inst && l.blocks[2].enterable());
+    QCOMPARE(l.ports[8].width, std::string("8"));
+    QVERIFY(l.ports[8].bus);
+    std::size_t ends = 0;
+    for (const auto& n : l.nets) ends += n.ends.size();
+    QVERIFY(ends > 60);
+    const auto net = [&](std::string_view name) {
+      return std::find_if(l.nets.begin(), l.nets.end(), [&](const vv::Net& n) { return n.name == name; });
+    };
+    QVERIFY(net("edge") != l.nets.end());
+    QCOMPARE(net("edge")->ends.size(), std::size_t(4));
+    QVERIFY(net("clk") != l.nets.end());
+    QCOMPARE(net("clk")->ends.back().block, -1);
+  }
+  void levelDetails() {
+    const Fx f({{"a.vhd", "entity leaf is port (a : in bit; b : out bit_vector(3 downto 0); c : inout bit); end; architecture r of leaf is begin end;\n"
+                          "entity top is port (x : in bit; y : out bit_vector(3 downto 0); z : inout bit; w : in bit_vector(0 to n)); end;\n"
+                          "architecture r of top is signal t : bit; component cb port (q : out bit); end component; begin\n"
+                          "u1 : entity work.leaf port map (x, y, z, t);\n"
+                          "u2 : entity work.leaf port map (a => t, b(0) => y(0), nope => x, c => open);\n"
+                          "u3 : cb port map (q => '1');\n"
+                          "u4 : entity work.ghost port map (p(0) => x, p(1) => t, x);\n"
+                          "g : for i in 0 to 1 generate h : if i = 0 generate v : cb port map (q => t); else generate end generate; end generate;\n"
+                          "k : if t = '1' generate end generate; end;"}});
+    const auto& d = f.d;
+    const int top = d.find("top");
+    const vv::Level l = vv::buildLevel(d, d.root(top));
+    QCOMPARE(l.diags.size(), std::size_t(2));
+    QVERIFY(l.diags[0].find("u1: asociación sin puerto") != std::string::npos);
+    QVERIFY(l.diags[1].find("u2: asociación sin puerto nope") != std::string::npos);
+    QCOMPARE(l.ports[3].width, std::string("0 to n"));
+    QCOMPARE(l.blocks.size(), std::size_t(9));
+    QCOMPARE(l.blocks[0].pins.size(), std::size_t(4));
+    QCOMPARE(l.blocks[1].pins.size(), std::size_t(4));
+    QCOMPARE(s(l.blocks[1].pins[3].name), std::string("nope"));
+    QVERIFY(l.blocks[1].pins[3].dir == vv::Dir::Unknown);
+    QCOMPARE(l.blocks[2].label, std::string("u3 : cb"));
+    QCOMPARE(l.blocks[3].label, std::string("u4 : ghost"));
+    QCOMPARE(l.blocks[3].pins.size(), std::size_t(2));
+    QCOMPARE(l.blocks[4].label, std::string("g: for i in 0 to 1"));
+    QVERIFY(l.blocks[4].kind == vv::BlockKind::Group);
+    QCOMPARE(l.blocks[5].label, std::string("h: if i = 0"));
+    QCOMPARE(l.blocks[5].parent, 4);
+    QCOMPARE(l.blocks[6].parent, 5);
+    QCOMPARE(l.blocks[7].label, std::string("h: else"));
+    QCOMPARE(l.blocks[8].label, std::string("k: if t = '1'"));
+    const auto& t = l.nets[3];
+    QCOMPARE(s(t.name), std::string("t"));
+    QCOMPARE(t.ends.size(), std::size_t(4));
+    QVERIFY(l.nets[0].ends.back().block == -1);
+    const vv::Level leaf = vv::buildLevel(d, {d.find("leaf"), -1, nullptr, nullptr});
+    QVERIFY(leaf.blocks.empty() && leaf.ports.size() == 3);
+  }
   void tie() {
     const Fx f({{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end; entity c is end;"}});
     QCOMPARE(f.d.top, -1);

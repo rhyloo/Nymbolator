@@ -25,9 +25,54 @@ struct Design {
 
   [[nodiscard]] int find(std::string_view name) const;
   [[nodiscard]] int defaultArch(int ent) const { return archs[ent].empty() ? -1 : archs[ent].back(); }
+  [[nodiscard]] Bind root(int ent) const { return {ent, defaultArch(ent), nullptr, nullptr}; }
+};
+
+enum class BlockKind : std::uint8_t { Inst, BlackBox, Group };
+enum class AssocKind : std::uint8_t { Resolved, Partial, Open, Expr };
+
+struct Pin {
+  std::string_view name;
+  Dir dir = Dir::Unknown;
+  bool bus = false;
+  std::string width;
+};
+
+struct Block {
+  BlockKind kind = BlockKind::Inst;
+  std::string label;
+  std::vector<Pin> pins;
+  int parent = -1;
+  const Instance* inst = nullptr;
+  Bind bind;
+  [[nodiscard]] bool enterable() const { return bind.arch >= 0; }
+};
+
+struct End {
+  int block = -1;
+  int pin = 0;
+  AssocKind kind = AssocKind::Resolved;
+  std::string_view text;
+};
+
+struct Net {
+  std::string_view name;
+  std::vector<End> ends;
+};
+
+struct Level {
+  int ent = -1;
+  int arch = -1;
+  std::vector<Pin> ports;
+  std::vector<Block> blocks;
+  std::vector<Net> nets;
+  std::vector<std::string> diags;
 };
 
 void collect(const std::vector<Stmt>& body, std::vector<const Instance*>& out);
 Design elaborate(const Project& p);
+Pin pinOf(const Port& p);
+AssocKind classify(std::string_view actual, const std::vector<std::string_view>& visible, std::string_view& net);
+Level buildLevel(const Design& d, const Bind& b);
 
 }

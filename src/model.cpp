@@ -143,4 +143,119 @@ private:
 
 Design elaborate(const Project& p) { return Elab(p).run(); }
 
+Pin pinOf(const Port& p) {
+  return {p.name, p.dir, p.bus, p.width > 0 ? std::to_string(p.width) : std::string(p.range)};
+}
+
+AssocKind classify(std::string_view a, const std::vector<std::string_view>& visible, std::string_view& net) {
+  if (ci_equal(a, "open")) return AssocKind::Open;
+  const auto id = a.substr(0, static_cast<std::size_t>(std::find_if(a.begin(), a.end(), [](char c) {
+                                                       const char l = lower(c);
+                                                       return !((l >= 'a' && l <= 'z') || (l >= '0' && l <= '9') || c == '_');
+                                                     }) - a.begin()));
+  const auto rest = a.substr(std::min(a.find_first_not_of(' ', id.size()), a.size()));
+  if (id.empty() || !std::binary_search(visible.begin(), visible.end(), id, ci_less)) return AssocKind::Expr;
+  net = id;
+  if (rest.empty()) return AssocKind::Resolved;
+  return rest.front() == '(' && rest.back() == ')' ? AssocKind::Partial : AssocKind::Expr;
+}
+
+namespace {
+
+class LevelBuilder {
+public:
+  LevelBuilder(const Design& d, const Bind& b) : d_(d), p_(*d.p) {
+    l_.ent = b.ent;
+    l_.arch = b.arch;
+    const int arch = b.arch;
+    for (const auto& port : p_.ast.entities[b.ent].ports) {
+      l_.ports.push_back(pinOf(port));
+      visible_.push_back(port.name);
+    }
+    if (arch < 0) return;
+    const Arch& a = p_.ast.archs[arch];
+    visible_.insert(visible_.end(), a.sigs.begin(), a.sigs.end());
+    std::sort(visible_.begin(), visible_.end(), ci_less);
+    walk(a.body, -1);
+    for (std::size_t i = 0; i < l_.ports.size(); ++i) {
+      const auto it = netIndex(l_.ports[i].name, false);
+      if (it >= 0) l_.nets[it].ends.push_back({-1, static_cast<int>(i), AssocKind::Resolved, l_.ports[i].name});
+    }
+  }
+  Level take() { return std::move(l_); }
+
+private:
+  int netIndex(std::string_view name, bool create) {
+    const auto it = std::find_if(l_.nets.begin(), l_.nets.end(), [&](const Net& n) { return !n.name.empty() && ci_equal(n.name, name); });
+    if (it != l_.nets.end()) return static_cast<int>(it - l_.nets.begin());
+    if (!create) return -1;
+    l_.nets.push_back({name, {}});
+    return static_cast<int>(l_.nets.size()) - 1;
+  }
+
+  void walk(const std::vector<Stmt>& body, int parent) {
+    for (const auto& s : body) {
+      Block b;
+      b.parent = parent;
+      b.inst = &s.inst;
+      if (s.gen != GenKind::None) {
+        b.kind = BlockKind::Group;
+        const bool els = s.gen == GenKind::If && s.header == "else";
+        b.label = std::string(s.inst.label) + (s.gen == GenKind::For ? ": for " : els ? ": " : ": if ") + std::string(s.header);
+        l_.blocks.push_back(std::move(b));
+        walk(s.body, static_cast<int>(l_.blocks.size()) - 1);
+        continue;
+      }
+      instance(s.inst, b);
+    }
+  }
+
+  void instance(const Instance& i, Block& b) {
+    b.bind = d_.binds[i.id];
+    const auto& es = p_.ast.entities;
+    const std::vector<Port>* ports = b.bind.ent >= 0 ? &es[b.bind.ent].ports : b.bind.comp ? &b.bind.comp->ports : nullptr;
+    b.kind = b.bind.ent >= 0 ? BlockKind::Inst : BlockKind::BlackBox;
+    b.label = std::string(i.label) + " : " + std::string(b.bind.ent >= 0 ? es[b.bind.ent].name : i.target);
+    if (ports) {
+      for (const auto& port : *ports) b.pins.push_back(pinOf(port));
+    }
+    const int bi = static_cast<int>(l_.blocks.size());
+    for (std::size_t k = 0; k < i.ports.size(); ++k) {
+      const Assoc& a = i.ports[k];
+      const auto base = a.formal.substr(0, a.formal.find_first_of(" ("));
+      int pin = -1;
+      if (a.formal.empty()) {
+        pin = k < b.pins.size() ? static_cast<int>(k) : -1;
+      } else {
+        const auto it = std::find_if(b.pins.begin(), b.pins.end(), [&](const Pin& x) { return ci_equal(x.name, base); });
+        pin = it != b.pins.end() ? static_cast<int>(it - b.pins.begin()) : -1;
+      }
+      if (pin < 0) {
+        if (ports) l_.diags.push_back(p_.where(p_.ast.archs[l_.arch].file, i.off) + ": " + std::string(i.label) + ": asociación sin puerto " + std::string(a.formal));
+        b.pins.push_back({base, Dir::Unknown, false, {}});
+        pin = static_cast<int>(b.pins.size()) - 1;
+      }
+      std::string_view net;
+      const AssocKind kind = classify(a.actual, visible_, net);
+      const int n = kind == AssocKind::Resolved || kind == AssocKind::Partial ? netIndex(net, true) : -1;
+      const End e{bi, pin, kind, a.actual};
+      if (n >= 0) {
+        l_.nets[n].ends.push_back(e);
+      } else {
+        l_.nets.push_back({{}, {e}});
+      }
+    }
+    l_.blocks.push_back(std::move(b));
+  }
+
+  const Design& d_;
+  const Project& p_;
+  Level l_;
+  std::vector<std::string_view> visible_;
+};
+
+}
+
+Level buildLevel(const Design& d, const Bind& b) { return LevelBuilder(d, b).take(); }
+
 }
