@@ -231,6 +231,68 @@ architecture a2 of top is begin w : x port map (); end;)");
     QCOMPARE(p.ast.archs.size(), std::size_t(0));
     QCOMPARE(p.notes.size(), std::size_t(6));
   }
+
+  void generates() {
+    const auto p = run(R"(
+architecture a of e is begin
+  g1 : for i in 0 to N - 1 generate
+    component lc port (a : in bit); end component;
+    signal s : bit;
+  begin
+    u : entity work.cell port map (a => d(i));
+    g2 : if W > 4 generate v : lc port map (a => s); end generate g2;
+  end generate;
+  g3 : if MODE = 1 generate
+    x1 : c1;
+  elsif MODE = 2 generate
+    x2 : c2;
+  else generate
+    x3 : c3;
+  end generate g3;
+  b1 : block begin bb : block begin p : process begin wait; end process; end block; u9 : c9; end block b1;
+  cg : case sel generate when a => n : for k in 0 to 1 generate end generate; when others => end generate cg;
+  last : c4;
+end;)");
+    QCOMPARE(p.ast.archs.size(), std::size_t(1));
+    QCOMPARE(p.notes.size(), std::size_t(2));
+    QCOMPARE(p.notes[0].msg, std::string("bloque no soportado: se omite"));
+    QCOMPARE(p.notes[1].msg, std::string("case generate no soportado: se omite"));
+    const auto& a = p.ast.archs[0];
+    QCOMPARE(a.comps.size(), std::size_t(1));
+    QCOMPARE(a.body.size(), std::size_t(5));
+    const auto& g1 = a.body[0];
+    QVERIFY(g1.gen == vv::GenKind::For);
+    QCOMPARE(s(g1.inst.label), std::string("g1"));
+    QCOMPARE(s(g1.header), std::string("i in 0 to N - 1"));
+    QCOMPARE(g1.body.size(), std::size_t(2));
+    QCOMPARE(s(g1.body[0].inst.target), std::string("cell"));
+    QVERIFY(g1.body[1].gen == vv::GenKind::If);
+    QCOMPARE(s(g1.body[1].header), std::string("W > 4"));
+    QCOMPARE(s(g1.body[1].body[0].inst.target), std::string("lc"));
+    QCOMPARE(s(a.body[1].header), std::string("MODE = 1"));
+    QCOMPARE(s(a.body[2].header), std::string("MODE = 2"));
+    QCOMPARE(s(a.body[2].inst.label), std::string("g3"));
+    QCOMPARE(s(a.body[3].header), std::string("else"));
+    QCOMPARE(s(a.body[3].body[0].inst.target), std::string("c3"));
+    QCOMPARE(s(a.body[4].inst.label), std::string("last"));
+  }
+  void fixture() {
+    QDirIterator it(QStringLiteral(VV_FIXTURE), {QStringLiteral("*.vhd")}, QDir::Files, QDirIterator::Subdirectories);
+    int files = 0;
+    std::size_t archs = 0;
+    while (it.hasNext()) {
+      QFile f(it.next());
+      QVERIFY(f.open(QIODevice::ReadOnly));
+      const QByteArray b = f.readAll();
+      vv::Ast ast;
+      const auto notes = vv::parse(std::string_view(b.constData(), static_cast<std::size_t>(b.size())), 0, ast);
+      QVERIFY2(notes.empty(), qPrintable(f.fileName()));
+      archs += ast.archs.size();
+      ++files;
+    }
+    QCOMPARE(files, 23);
+    QCOMPARE(archs, std::size_t(22));
+  }
   void truncated() {
     QCOMPARE(run("entity").notes.size(), std::size_t(1));
     QCOMPARE(run("entity x is port (a : in").notes.size(), std::size_t(1));
@@ -239,6 +301,9 @@ architecture a2 of top is begin w : x port map (); end;)");
     QCOMPARE(run("entity x is port (a : in t(1 to").notes.size(), std::size_t(1));
     QCOMPARE(run("package p is").notes.size(), std::size_t(0));
     QCOMPARE(run("package p is end").notes.size(), std::size_t(0));
+    QCOMPARE(run("architecture a of e is begin g : for i in 0 to 1").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is begin g : if c generate u : x; else").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is begin b : block begin").notes.size(), std::size_t(2));
   }
 };
 

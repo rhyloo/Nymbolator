@@ -264,6 +264,10 @@ private:
     if (cur().kind != Tok::Id || toks_[pos_ + 1].text != ":") {
       if (kwIn({"process", "postponed"})) {
         skipProcess();
+      } else if (kw("component")) {
+        component(arch_->comps);
+      } else if (kw("begin")) {
+        next();
       } else {
         skipStmt();
       }
@@ -289,6 +293,12 @@ private:
       instance(s, out);
     } else if (kw("process")) {
       skipProcess();
+    } else if (kwIn({"for", "if"})) {
+      generate(s, out);
+    } else if (kw("block")) {
+      skipNested("block", s.inst.off, "bloque no soportado: se omite");
+    } else if (kw("case")) {
+      skipNested("generate", s.inst.off, "case generate no soportado: se omite");
     } else if (acceptKw("component") ||
                (cur().kind == Tok::Id && (kwAtIn(pos_ + 1, {"port", "generic"}) || toks_[pos_ + 1].text == ";"))) {
       s.inst.viaComponent = true;
@@ -298,11 +308,52 @@ private:
       skipStmt();
     }
   }
+  void skipNested(std::string_view word, std::uint32_t off, std::string_view what) {
+    notes_.push_back({off, std::string(what)});
+    int depth = 0;
+    while (!end()) {
+      if (kw("end") && kwAt(pos_ + 1, word)) {
+        next();
+        if (--depth == 0) break;
+      } else if (kw(word)) {
+        ++depth;
+      }
+      next();
+    }
+    skipStmt();
+  }
+  void alternative(Stmt& s, std::size_t b) {
+    while (!end() && !kw("generate")) next();
+    s.header = span(b, pos_);
+    expectKw("generate");
+    stmts(s.body);
+  }
+  void generate(Stmt& s, std::vector<Stmt>& out) {
+    const std::string_view label = s.inst.label;
+    s.gen = kw("for") ? GenKind::For : GenKind::If;
+    next();
+    alternative(s, pos_);
+    out.push_back(std::move(s));
+    while (kwIn({"elsif", "else"})) {
+      Stmt alt;
+      alt.gen = GenKind::If;
+      alt.inst.label = label;
+      alt.inst.off = cur().off;
+      const bool els = kw("else");
+      next();
+      alternative(alt, els ? pos_ - 1 : pos_);
+      out.push_back(std::move(alt));
+    }
+    expectKw("end");
+    expectKw("generate");
+    skipStmt();
+  }
   void stmts(std::vector<Stmt>& out) {
     while (!end() && !kwIn({"end", "elsif", "else"})) stmt(out);
   }
   void architecture() {
     Arch a;
+    arch_ = &a;
     a.file = file_;
     a.off = cur().off;
     next();
@@ -353,6 +404,7 @@ private:
   std::vector<Note> notes_;
   std::size_t pos_ = 0;
   bool failed_ = false;
+  Arch* arch_ = nullptr;
   Note err_{0, {}};
 };
 

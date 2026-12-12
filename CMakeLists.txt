@@ -42,6 +42,7 @@ set(VV_TEST_ENV "QT_QPA_PLATFORM=offscreen" "LLVM_PROFILE_FILE=${CMAKE_BINARY_DI
 function(vv_test name)
   add_executable(${name} ${ARGN})
   target_link_libraries(${name} PRIVATE vvui Qt6::Test)
+  target_compile_definitions(${name} PRIVATE VV_FIXTURE="${CMAKE_SOURCE_DIR}/tests/fixtures/OV7670_ArtyA7/OV7670_ArtyA7_srcs")
   if(VV_FLAVOR STREQUAL "asan")
     add_test(NAME ${name} COMMAND setarch ${CMAKE_SYSTEM_PROCESSOR} -R $<TARGET_FILE:${name}>)
   else()
