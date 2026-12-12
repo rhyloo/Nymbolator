@@ -1,0 +1,6 @@
+file(REMOVE_RECURSE ${BIN}/prof)
+cmake_host_system_information(RESULT n QUERY NUMBER_OF_LOGICAL_CORES)
+execute_process(COMMAND ${CMAKE_COMMAND} --build ${BIN} --parallel ${n} RESULT_VARIABLE r)
+if(NOT r EQUAL 0)
+  message(FATAL_ERROR "build falló")
+endif()
