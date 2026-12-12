@@ -67,6 +67,7 @@ if(NOT VV_FLAVOR STREQUAL "release")
   vv_test(t_layout tests/t_layout.cpp)
   vv_test(t_diagram tests/t_diagram.cpp)
   vv_test(t_window tests/t_window.cpp)
+  vv_test(t_fixture tests/t_fixture.cpp)
 endif()
 
 if(VV_FLAVOR STREQUAL "cov")
