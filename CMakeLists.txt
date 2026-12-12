@@ -106,7 +106,7 @@ if(VV_FLAVOR STREQUAL "release")
            -P ${CMAKE_SOURCE_DIR}/tests/cmake/budgets.cmake)
   add_executable(bench tests/bench.cpp)
   target_link_libraries(bench PRIVATE vvui)
-  add_test(NAME bench COMMAND bench ${CMAKE_SOURCE_DIR}/tests/budget_baseline.txt)
+  add_test(NAME bench COMMAND bench ${CMAKE_SOURCE_DIR}/tests/budget_baseline.txt ${CMAKE_SOURCE_DIR}/tests/fixtures/OV7670_ArtyA7/OV7670_ArtyA7_srcs)
   set_tests_properties(bench PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" FAIL_REGULAR_EXPRESSION "FALLO")
 endif()
 
