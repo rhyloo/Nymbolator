@@ -43,9 +43,9 @@ namespace geo {
 constexpr int pitch = 16;
 constexpr int pad = 8;
 constexpr int header = 22;
-constexpr int gapY = 24;
-constexpr int channel = 40;
-constexpr int track = 8;
+constexpr int gapY = 32;
+constexpr int channel = 64;
+constexpr int track = 10;
 constexpr int stub = 24;
 constexpr int margin = 20;
 constexpr int minBox = 80;

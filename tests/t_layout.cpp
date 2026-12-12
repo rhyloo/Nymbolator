@@ -82,7 +82,8 @@ private slots:
     QVERIFY(open->marked && open->pts.size() == 2 && open->pts[1].x > open->pts[0].x);
     const auto expr = std::find_if(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "'0'"; });
     QVERIFY(expr->pts[1].y > expr->pts[0].y);
-    const auto solo = std::find_if(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label.empty(); });
+    const auto solo = std::find_if(g.wires.begin(), g.wires.end(), [&](const vv::Wire& w) { return w.pts.size() == 2 && w.pts[0] == g.ports[0]; });
+    QVERIFY(g.wires[2].label.empty());
     QVERIFY(!solo->marked && solo->pts[1].x < solo->pts[0].x);
     QVERIFY(vv::layout(l, tw) == g);
   }

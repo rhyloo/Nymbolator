@@ -51,7 +51,7 @@ private:
   void size(int b) {
     const Block& k = l_.blocks[b];
     Rect& r = g_.boxes[b];
-    r.w = std::max(geo::minBox, tw_(k.label) + 2 * geo::pad);
+    r.w = std::max(geo::minBox, tw_(k.label) + 2 * geo::pad + (k.bind.ip ? tw_("IP") + geo::pad : 0));
     if (k.kind == BlockKind::Group) {
       int h = geo::header;
       for (std::size_t c = 0; c < l_.blocks.size(); ++c) {
@@ -261,13 +261,14 @@ private:
       const std::size_t s = source(net);
       const End& se = net.ends[s];
       const Pt a = at(se);
+      bool first = true;
       for (std::size_t k = 0; k < net.ends.size(); ++k) {
         if (k == s) continue;
         const End& e = net.ends[k];
         const Pt b = at(e);
         const int c = channelOf(e);
         const End& lab = e.kind == AssocKind::Partial ? e : se;
-        Wire w{{}, std::string(lab.kind == AssocKind::Partial ? lab.text : net.name), bus(se) || bus(e),
+        Wire w{{}, std::string(lab.kind == AssocKind::Partial ? lab.text : first ? net.name : std::string_view()), bus(se) || bus(e),
                se.kind == AssocKind::Partial || e.kind == AssocKind::Partial};
         if (c < 0) {
           w.pts = {a, {b.x, a.y}, b};
@@ -277,6 +278,7 @@ private:
           w.pts = {a, {xv, a.y}, {xv, b.y}, b};
         }
         g_.wires.push_back(std::move(w));
+        first = false;
       }
     }
   }

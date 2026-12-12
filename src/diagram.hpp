@@ -24,7 +24,10 @@ Q_SIGNALS:
 
 protected:
   void paintEvent(QPaintEvent* e) override;
+  void mousePressEvent(QMouseEvent* e) override;
+  void mouseMoveEvent(QMouseEvent* e) override;
   void mouseReleaseEvent(QMouseEvent* e) override;
+  void wheelEvent(QWheelEvent* e) override;
   void mouseDoubleClickEvent(QMouseEvent* e) override;
 
 private:
@@ -36,4 +39,7 @@ private:
   QString title_;
   QTransform view_;
   int selected_ = -1;
+  bool dragging_ = false;
+  bool moved_ = false;
+  QPoint last_;
 };

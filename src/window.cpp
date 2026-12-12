@@ -26,6 +26,9 @@ MainWindow::MainWindow() : view_(new DiagramView(this)), warnings_(new QLabel(th
   QAction* file = tb->addAction(QStringLiteral("Abrir fichero…"), this, [this] { openDialog(false); });
   file->setObjectName(QStringLiteral("openFile"));
   file->setShortcut(QKeySequence(QStringLiteral("Ctrl+O")));
+  QAction* fit = tb->addAction(QStringLiteral("Ajustar"), view_, &DiagramView::fit);
+  fit->setObjectName(QStringLiteral("fit"));
+  fit->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
 }
 
 void MainWindow::openDialog(bool folder) {

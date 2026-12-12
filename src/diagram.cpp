@@ -4,6 +4,8 @@
 #include <QPainterPath>
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <QWheelEvent>
 
 namespace {
 
@@ -12,6 +14,8 @@ constexpr int textGap = 4;
 constexpr double minZoom = 0.1;
 constexpr double maxZoom = 8.0;
 constexpr int fitMargin = 10;
+constexpr double zoomStep = 1.15;
+constexpr double wheelUnit = 120.0;
 constexpr int busWidth = 2;
 constexpr int selWidth = 3;
 constexpr QSize minSize(200, 150);
@@ -64,9 +68,32 @@ int DiagramView::blockAt(QPoint p) const {
   return -1;
 }
 
+void DiagramView::mousePressEvent(QMouseEvent* e) {
+  dragging_ = e->button() == Qt::LeftButton && blockAt(e->position().toPoint()) < 0;
+  moved_ = false;
+  last_ = e->position().toPoint();
+}
+
+void DiagramView::mouseMoveEvent(QMouseEvent* e) {
+  if (!dragging_) return;
+  const QPoint d = e->position().toPoint() - last_;
+  last_ = e->position().toPoint();
+  moved_ = true;
+  view_ *= QTransform::fromTranslate(d.x(), d.y());
+  update();
+}
+
 void DiagramView::mouseReleaseEvent(QMouseEvent* e) {
-  if (e->button() == Qt::LeftButton) select(blockAt(e->position().toPoint()));
-  QWidget::mouseReleaseEvent(e);
+  dragging_ = false;
+  if (e->button() == Qt::LeftButton && !moved_) select(blockAt(e->position().toPoint()));
+}
+
+void DiagramView::wheelEvent(QWheelEvent* e) {
+  const double cur = view_.m11();
+  const double next = std::clamp(cur * std::pow(zoomStep, e->angleDelta().y() / wheelUnit), minZoom, maxZoom);
+  const QPointF p = e->position();
+  view_ *= QTransform::fromTranslate(-p.x(), -p.y()) * QTransform::fromScale(next / cur, next / cur) * QTransform::fromTranslate(p.x(), p.y());
+  update();
 }
 
 void DiagramView::mouseDoubleClickEvent(QMouseEvent* e) {
@@ -155,9 +182,11 @@ void DiagramView::paintEvent(QPaintEvent*) {
       p.drawLine(z + QPoint(-marker, -marker), z + QPoint(marker, marker));
       p.drawLine(z + QPoint(-marker, marker), z + QPoint(marker, -marker));
     }
-    const QPoint lab = w.pts.size() == 2 ? z : line[1];
-    p.drawText(lab + QPoint(textGap - (lab.x() < a.x() ? fontMetrics().horizontalAdvance(QString::fromStdString(w.label)) + 2 * textGap : 0), -textGap),
-               QString::fromStdString(w.label));
+    const QString text = QString::fromStdString(w.label);
+    const int tw = fontMetrics().horizontalAdvance(text);
+    const bool left = w.pts.size() == 2 ? z.x() < a.x() : true;
+    const QPoint anchor = w.pts.size() == 2 ? z : line[1];
+    p.drawText(anchor + QPoint(left ? -tw - textGap : textGap, -textGap), text);
   }
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
     if (level_->blocks[b].kind != vv::BlockKind::Group) drawBlock(p, static_cast<int>(b));

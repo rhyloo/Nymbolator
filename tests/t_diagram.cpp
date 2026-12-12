@@ -42,6 +42,11 @@ QPoint centerOf(const DiagramView& v, int b) {
   return v.view().map(QPoint(r.x + r.w / 2, r.y + r.h / 2));
 }
 
+void moveTo(QWidget& w, QPoint p, Qt::MouseButtons b) {
+  QMouseEvent e(QEvent::MouseMove, QPointF(p), w.mapToGlobal(QPointF(p)), Qt::NoButton, b, Qt::NoModifier);
+  QCoreApplication::sendEvent(&w, &e);
+}
+
 bool near(const QImage& img, QPoint p, const std::function<bool(QColor)>& ok) {
   for (int dx = -2; dx <= 2; ++dx)
     for (int dy = -2; dy <= 2; ++dy)
@@ -91,6 +96,52 @@ private slots:
     QCOMPARE(ent.takeFirst().at(0).toInt(), 2);
     QTest::mouseDClick(&v, Qt::LeftButton, {}, QPoint(2, 2));
     QCOMPARE(ent.count(), 0);
+  }
+
+  void zoomAndPan() {
+    DiagramView v;
+    v.resize(900, 600);
+    const vv::Level l = sample();
+    v.setContent(&l, vv::layout(l, v.textMetric()), QStringLiteral("top"));
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    const double s0 = v.view().m11();
+    const QPoint at(300, 200);
+    const QPointF before = v.view().inverted().map(QPointF(at));
+    QWheelEvent up(at, v.mapToGlobal(at), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&v, &up);
+    QVERIFY(qAbs(v.view().m11() - s0 * 1.15) < 1e-9);
+    const QPointF after = v.view().inverted().map(QPointF(at));
+    QVERIFY(qAbs(before.x() - after.x()) < 1e-6 && qAbs(before.y() - after.y()) < 1e-6);
+    for (int i = 0; i < 40; ++i) {
+      QWheelEvent in(at, v.mapToGlobal(at), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+      QCoreApplication::sendEvent(&v, &in);
+    }
+    QCOMPARE(v.view().m11(), 8.0);
+    for (int i = 0; i < 80; ++i) {
+      QWheelEvent out(at, v.mapToGlobal(at), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+      QCoreApplication::sendEvent(&v, &out);
+    }
+    QCOMPARE(v.view().m11(), 0.1);
+    v.fit();
+    QSignalSpy sel(&v, &DiagramView::blockSelected);
+    const QTransform t0 = v.view();
+    QTest::mousePress(&v, Qt::LeftButton, {}, QPoint(3, 3));
+    moveTo(v, QPoint(53, 23), Qt::LeftButton);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, QPoint(53, 23));
+    QCOMPARE(v.view().dx() - t0.dx(), 50.0);
+    QCOMPARE(v.view().dy() - t0.dy(), 20.0);
+    QCOMPARE(sel.count(), 0);
+    const QTransform t1 = v.view();
+    QTest::mousePress(&v, Qt::LeftButton, {}, centerOf(v, 0));
+    moveTo(v, centerOf(v, 0) + QPoint(40, 40), Qt::LeftButton);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, centerOf(v, 0) + QPoint(40, 40));
+    QCOMPARE(v.view(), t1);
+    QCOMPARE(sel.count(), 1);
+    QTest::mousePress(&v, Qt::RightButton, {}, QPoint(3, 3));
+    moveTo(v, QPoint(30, 30), Qt::RightButton);
+    QTest::mouseRelease(&v, Qt::RightButton, {}, QPoint(30, 30));
+    QCOMPARE(v.view(), t1);
   }
   void fitClamps() {
     DiagramView v;

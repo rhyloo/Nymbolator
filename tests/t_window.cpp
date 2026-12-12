@@ -115,6 +115,12 @@ private slots:
     Q_EMIT fd->fileSelected(QStringLiteral(VV_FIXTURE "/rtl/sseg/sseg_controller.vhd"));
     QCOMPARE(w.level().blocks.size(), std::size_t(3));
     fd->reject();
+    const QTransform t = w.view()->view();
+    QWheelEvent up(QPointF(50, 50), QPointF(50, 50), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(w.view(), &up);
+    QVERIFY(w.view()->view() != t);
+    w.findChild<QAction*>(QStringLiteral("fit"))->trigger();
+    QCOMPARE(w.view()->view(), t);
   }
   void dragAndDrop() {
     Dnd w;
