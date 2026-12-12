@@ -2,7 +2,10 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QMouseEvent>
 #include <QProcess>
+#include <QWheelEvent>
+#include <functional>
 #include <algorithm>
 #include <cstdio>
 #include <map>
@@ -87,5 +90,33 @@ int main(int argc, char** argv) {
   w.view()->repaint();
   QApplication::processEvents();
   report(base, "rss_delta_kib", static_cast<double>(rssKib() - empty), 8 * 1024);
+  DiagramView* v = w.view();
+  double worst = 0;
+  const auto frame = [&](const std::function<void()>& act) {
+    QElapsedTimer t;
+    t.start();
+    act();
+    v->repaint();
+    worst = std::max(worst, static_cast<double>(t.nsecsElapsed()) / 1e3);
+  };
+  const QPointF c(400, 300);
+  for (int i = 0; i < 50; ++i)
+    frame([&] {
+      QWheelEvent e(c, v->mapToGlobal(c), {}, {0, i < 25 ? 120 : -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+      QCoreApplication::sendEvent(v, &e);
+    });
+  QMouseEvent press(QEvent::MouseButtonPress, QPointF(2, 2), v->mapToGlobal(QPointF(2, 2)), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+  QCoreApplication::sendEvent(v, &press);
+  for (int i = 0; i < 50; ++i)
+    frame([&] {
+      const QPointF p(2 + i * 3, 2 + i * 2);
+      QMouseEvent e(QEvent::MouseMove, p, v->mapToGlobal(p), Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+      QCoreApplication::sendEvent(v, &e);
+    });
+  frame([&] { w.enter(3); });
+  frame([&] { w.enter(1); });
+  frame([&] { w.up(); });
+  frame([&] { w.up(); });
+  report(base, "frame_max_us", worst, 16000);
   return failures;
 }
