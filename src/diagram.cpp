@@ -1,4 +1,5 @@
 #include "diagram.hpp"
+#include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -69,6 +70,10 @@ int DiagramView::blockAt(QPoint p) const {
 }
 
 void DiagramView::mousePressEvent(QMouseEvent* e) {
+  if (e->button() == Qt::BackButton || e->button() == Qt::ForwardButton) {
+    e->ignore();
+    return;
+  }
   dragging_ = e->button() == Qt::LeftButton && blockAt(e->position().toPoint()) < 0;
   moved_ = false;
   last_ = e->position().toPoint();
@@ -86,6 +91,21 @@ void DiagramView::mouseMoveEvent(QMouseEvent* e) {
 void DiagramView::mouseReleaseEvent(QMouseEvent* e) {
   dragging_ = false;
   if (e->button() == Qt::LeftButton && !moved_) select(blockAt(e->position().toPoint()));
+}
+
+void DiagramView::keyPressEvent(QKeyEvent* e) {
+  if ((e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter) && selected_ >= 0) {
+    Q_EMIT blockEntered(selected_);
+    return;
+  }
+  QWidget::keyPressEvent(e);
+}
+
+bool DiagramView::focusNextPrevChild(bool next) {
+  const int n = static_cast<int>(geo_.boxes.size());
+  if (n == 0) return QWidget::focusNextPrevChild(next);
+  select(selected_ < 0 ? (next ? 0 : n - 1) : (selected_ + (next ? 1 : n - 1)) % n);
+  return true;
 }
 
 void DiagramView::wheelEvent(QWheelEvent* e) {

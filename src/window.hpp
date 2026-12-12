@@ -17,12 +17,25 @@ public:
   [[nodiscard]] const vv::Level& level() const { return level_; }
   [[nodiscard]] DiagramView* view() const { return view_; }
   [[nodiscard]] static bool acceptable(const QMimeData* m);
+  void enter(int block);
+  void back();
+  void forward();
+  void up();
+  [[nodiscard]] QString crumbs() const;
 
 protected:
+  void mousePressEvent(QMouseEvent* e) override;
   void dragEnterEvent(QDragEnterEvent* e) override;
   void dropEvent(QDropEvent* e) override;
 
 private:
+  struct Step {
+    vv::Bind bind;
+    QString name;
+  };
+  using Path = std::vector<Step>;
+  void navigate(Path p);
+  void showLevel();
   void openDialog(bool folder);
   void showDiags();
 
@@ -30,6 +43,9 @@ private:
   vv::Design design_;
   vv::Level level_;
   std::vector<std::string> base_, diags_;
+  std::vector<Path> history_;
+  std::size_t at_ = 0;
   DiagramView* view_;
   QLabel* warnings_;
+  QLabel* crumbs_;
 };

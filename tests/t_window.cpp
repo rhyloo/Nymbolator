@@ -122,6 +122,89 @@ private slots:
     w.findChild<QAction*>(QStringLiteral("fit"))->trigger();
     QCOMPARE(w.view()->view(), t);
   }
+
+  void keyboardNavigation() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    w.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&w));
+    w.load(QStringLiteral(VV_FIXTURE));
+    DiagramView* v = w.view();
+    v->setFocus();
+    QCOMPARE(w.crumbs(), QStringLiteral("top"));
+    for (int i = 0; i < 4; ++i) QTest::keyClick(v, Qt::Key_Tab);
+    QCOMPARE(w.level().blocks[v->selected()].label, std::string("ov7670_configuration : ov7670_configuration"));
+    QTest::keyClick(v, Qt::Key_Return);
+    QCOMPARE(w.crumbs(), QStringLiteral("<a href=\"0\">top</a> / ov7670_configuration"));
+    QTest::keyClick(v, Qt::Key_Tab);
+    QTest::keyClick(v, Qt::Key_Tab);
+    QTest::keyClick(v, Qt::Key_Enter);
+    QCOMPARE(w.crumbs(), QStringLiteral("<a href=\"0\">top</a> / <a href=\"1\">ov7670_configuration</a> / i2c_master"));
+    QCOMPARE(w.level().ent, w.design().find("i2c_master"));
+    QTest::keyClick(v, Qt::Key_Backspace);
+    QTest::keyClick(v, Qt::Key_Backspace);
+    QCOMPARE(w.crumbs(), QStringLiteral("top"));
+    QTest::keyClick(v, Qt::Key_Backspace);
+    QCOMPARE(w.crumbs(), QStringLiteral("top"));
+    QTest::keyClick(v, Qt::Key_Left, Qt::AltModifier);
+    QCOMPARE(w.level().ent, w.design().find("ov7670_configuration"));
+    QTest::keyClick(v, Qt::Key_Right, Qt::AltModifier);
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QTest::keyClick(v, Qt::Key_Right, Qt::AltModifier);
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QTest::keyClick(v, Qt::Key_Backtab, Qt::ShiftModifier);
+    QCOMPARE(v->selected(), static_cast<int>(w.level().blocks.size()) - 1);
+    QTest::keyClick(v, Qt::Key_Backtab, Qt::ShiftModifier);
+    QCOMPARE(v->selected(), static_cast<int>(w.level().blocks.size()) - 2);
+    QTest::keyClick(v, Qt::Key_Return);
+    QCOMPARE(w.level().ent, w.design().find("uart_tx_own"));
+    QTest::keyClick(v, Qt::Key_Return);
+    QCOMPARE(w.level().ent, w.design().find("uart_tx_own"));
+    QTest::keyClick(v, Qt::Key_A);
+  }
+  void mouseNavigation() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    w.back();
+    w.forward();
+    w.up();
+    w.load(QStringLiteral(VV_FIXTURE));
+    DiagramView* v = w.view();
+    const auto center = [&](int b) {
+      const auto& r = v->geometry().boxes[b];
+      return v->view().map(QPoint(r.x + r.w / 2, r.y + r.h / 2));
+    };
+    QTest::mouseDClick(v, Qt::LeftButton, {}, center(0));
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QTest::mouseDClick(v, Qt::LeftButton, {}, center(2));
+    QCOMPARE(w.level().ent, w.design().find("sseg_controller"));
+    QTest::mouseClick(v, Qt::BackButton, {}, QPoint(5, 5));
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QTest::mouseClick(v, Qt::ForwardButton, {}, QPoint(5, 5));
+    QCOMPARE(w.level().ent, w.design().find("sseg_controller"));
+    QTest::mouseClick(&w, Qt::MiddleButton, {}, QPoint(5, 5));
+    QTest::mouseDClick(v, Qt::LeftButton, {}, center(0));
+    QCOMPARE(w.crumbs(), QStringLiteral("<a href=\"0\">top</a> / <a href=\"1\">SSEG_CONTROLLER</a> / hex_decoder1"));
+    auto* crumbs = w.findChildren<QLabel*>().front();
+    for (auto* l : w.findChildren<QLabel*>())
+      if (l->text().contains(QStringLiteral("href"))) crumbs = l;
+    Q_EMIT crumbs->linkActivated(QStringLiteral("0"));
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    w.back();
+    QCOMPARE(w.level().ent, w.design().find("hex_decoder"));
+    w.load(QStringLiteral(VV_FIXTURE));
+    w.back();
+    w.forward();
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QTemporaryDir empty;
+    w.load(empty.path());
+    w.up();
+    v->setFocus();
+    QTest::keyClick(v, Qt::Key_Tab);
+    QCOMPARE(v->selected(), -1);
+  }
   void dragAndDrop() {
     Dnd w;
     QTemporaryDir d;

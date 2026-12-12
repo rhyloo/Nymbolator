@@ -6,16 +6,34 @@
 #include <QLabel>
 #include <QMimeData>
 #include <QStatusBar>
+#include <QShortcut>
 #include <QToolBar>
+#include <QVBoxLayout>
 
 namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
 }
 
-MainWindow::MainWindow() : view_(new DiagramView(this)), warnings_(new QLabel(this)) {
+MainWindow::MainWindow() : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel) {
   setWindowTitle(QStringLiteral("vhdlview"));
   setAcceptDrops(true);
-  setCentralWidget(view_);
+  auto* central = new QWidget(this);
+  auto* lay = new QVBoxLayout(central);
+  lay->setContentsMargins(0, 0, 0, 0);
+  lay->addWidget(crumbs_);
+  lay->addWidget(view_, 1);
+  setCentralWidget(central);
+  crumbs_->setTextFormat(Qt::RichText);
+  crumbs_->setContentsMargins(vv::geo::pad, vv::geo::pad / 2, vv::geo::pad, vv::geo::pad / 2);
+  connect(crumbs_, &QLabel::linkActivated, this, [this](const QString& i) {
+    Path p = history_[at_];
+    p.resize(i.toULongLong() + 1);
+    navigate(std::move(p));
+  });
+  connect(view_, &DiagramView::blockEntered, this, &MainWindow::enter);
+  connect(new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Left), this), &QShortcut::activated, this, &MainWindow::back);
+  connect(new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Right), this), &QShortcut::activated, this, &MainWindow::forward);
+  connect(new QShortcut(QKeySequence(Qt::Key_Backspace), this), &QShortcut::activated, this, &MainWindow::up);
   statusBar()->addPermanentWidget(warnings_);
   warnings_->hide();
   QToolBar* tb = addToolBar(QStringLiteral("principal"));
@@ -60,6 +78,9 @@ void MainWindow::dropEvent(QDropEvent* e) {
 
 void MainWindow::load(const QString& path) {
   view_->setContent(nullptr, {}, {});
+  history_.clear();
+  at_ = 0;
+  crumbs_->clear();
   level_ = {};
   design_ = {};
   project_ = std::make_unique<vv::Project>(vv::loadProject(path.toStdString()));
@@ -85,11 +106,67 @@ void MainWindow::load(const QString& path) {
 }
 
 void MainWindow::setTop(int ent) {
-  level_ = vv::buildLevel(design_, design_.root(ent));
-  view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(project_->ast.entities[ent].name));
+  history_ = {{{design_.root(ent), qs(project_->ast.entities[ent].name)}}};
+  at_ = 0;
+  showLevel();
+}
+
+void MainWindow::navigate(Path p) {
+  history_.resize(at_ + 1);
+  history_.push_back(std::move(p));
+  at_ = history_.size() - 1;
+  showLevel();
+}
+
+void MainWindow::showLevel() {
+  const Path& p = history_[at_];
+  level_ = vv::buildLevel(design_, p.back().bind);
+  const vv::Entity& e = project_->ast.entities[level_.ent];
+  view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
+  crumbs_->setText(crumbs());
   diags_ = base_;
   diags_.insert(diags_.end(), level_.diags.begin(), level_.diags.end());
   showDiags();
+}
+
+QString MainWindow::crumbs() const {
+  QStringList parts;
+  const Path& p = history_[at_];
+  for (std::size_t i = 0; i < p.size(); ++i)
+    parts << (i + 1 < p.size() ? QStringLiteral("<a href=\"%1\">%2</a>").arg(i).arg(p[i].name.toHtmlEscaped()) : p[i].name.toHtmlEscaped());
+  return parts.join(QStringLiteral(" / "));
+}
+
+void MainWindow::enter(int block) {
+  const vv::Block& b = level_.blocks[block];
+  if (!b.enterable()) return;
+  Path p = history_[at_];
+  p.push_back({b.bind, qs(b.inst->label)});
+  navigate(std::move(p));
+}
+
+void MainWindow::back() {
+  if (at_ == 0) return;
+  --at_;
+  showLevel();
+}
+
+void MainWindow::forward() {
+  if (at_ + 1 >= history_.size()) return;
+  ++at_;
+  showLevel();
+}
+
+void MainWindow::up() {
+  if (history_.empty() || history_[at_].size() < 2) return;
+  Path p = history_[at_];
+  p.pop_back();
+  navigate(std::move(p));
+}
+
+void MainWindow::mousePressEvent(QMouseEvent* e) {
+  if (e->button() == Qt::BackButton) back();
+  if (e->button() == Qt::ForwardButton) forward();
 }
 
 void MainWindow::showDiags() {
