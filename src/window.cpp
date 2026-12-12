@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include <array>
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -6,7 +7,9 @@
 #include <QLabel>
 #include <QMimeData>
 #include <QStatusBar>
+#include <QScrollArea>
 #include <QShortcut>
+#include <QSplitter>
 #include <QToolBar>
 #include <QVBoxLayout>
 
@@ -14,15 +17,27 @@ namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
 }
 
-MainWindow::MainWindow() : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel) {
+MainWindow::MainWindow() : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel) {
   setWindowTitle(QStringLiteral("vhdlview"));
   setAcceptDrops(true);
-  auto* central = new QWidget(this);
-  auto* lay = new QVBoxLayout(central);
+  auto* split = new QSplitter(this);
+  auto* left = new QWidget;
+  auto* lay = new QVBoxLayout(left);
   lay->setContentsMargins(0, 0, 0, 0);
   lay->addWidget(crumbs_);
   lay->addWidget(view_, 1);
-  setCentralWidget(central);
+  auto* scroll = new QScrollArea;
+  scroll->setWidget(details_);
+  scroll->setWidgetResizable(true);
+  details_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+  details_->setTextFormat(Qt::RichText);
+  details_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  details_->setContentsMargins(vv::geo::pad, vv::geo::pad, vv::geo::pad, vv::geo::pad);
+  split->addWidget(left);
+  split->addWidget(scroll);
+  split->setStretchFactor(0, 1);
+  setCentralWidget(split);
+  connect(view_, &DiagramView::blockSelected, this, &MainWindow::showDetails);
   crumbs_->setTextFormat(Qt::RichText);
   crumbs_->setContentsMargins(vv::geo::pad, vv::geo::pad / 2, vv::geo::pad, vv::geo::pad / 2);
   connect(crumbs_, &QLabel::linkActivated, this, [this](const QString& i) {
@@ -124,6 +139,7 @@ void MainWindow::showLevel() {
   const vv::Entity& e = project_->ast.entities[level_.ent];
   view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
   crumbs_->setText(crumbs());
+  details_->clear();
   diags_ = base_;
   diags_.insert(diags_.end(), level_.diags.begin(), level_.diags.end());
   showDiags();
@@ -136,6 +152,61 @@ QString MainWindow::crumbs() const {
     parts << (i + 1 < p.size() ? QStringLiteral("<a href=\"%1\">%2</a>").arg(i).arg(p[i].name.toHtmlEscaped()) : p[i].name.toHtmlEscaped());
   return parts.join(QStringLiteral(" / "));
 }
+
+namespace {
+
+QString portLine(const vv::Port& p) {
+  static constexpr std::array<const char*, 5> dirs{"in", "out", "inout", "buffer", "linkage"};
+  return QStringLiteral("%1 %2 : %3").arg(QString::fromLatin1(dirs.at(static_cast<std::size_t>(p.dir))), qs(p.name).toHtmlEscaped(), qs(p.type).toHtmlEscaped()) +
+         (p.width > 0 ? QStringLiteral(" [%1]").arg(p.width) : QString());
+}
+
+QString genericValue(const vv::Instance& i, const vv::Port& g, std::size_t k) {
+  for (std::size_t a = 0; a < i.generics.size(); ++a) {
+    const auto& as = i.generics[a];
+    if (as.formal.empty() ? a == k : vv::ci_equal(as.formal, g.name)) return qs(as.actual);
+  }
+  return qs(g.def);
+}
+
+}
+
+void MainWindow::showDetails(int block) {
+  if (block < 0) {
+    details_->clear();
+    return;
+  }
+  const vv::Block& b = level_.blocks[block];
+  const auto& ast = project_->ast;
+  const std::uint32_t file = ast.archs[level_.arch].file;
+  QString t = QStringLiteral("<b>%1</b><br>Instancia: %2<br>").arg(QString::fromStdString(b.label).toHtmlEscaped(), qs(project_->where(file, b.inst->off)));
+  const std::vector<vv::Port>* ports = nullptr;
+  if (b.bind.ent >= 0) {
+    const vv::Entity& e = ast.entities[b.bind.ent];
+    t += QStringLiteral("Entidad: %1<br>").arg(qs(project_->where(e.file, e.off)));
+    if (!e.generics.empty()) t += QStringLiteral("<br><b>Generics</b><br>");
+    for (std::size_t k = 0; k < e.generics.size(); ++k)
+      t += QStringLiteral("%1 = %2<br>").arg(qs(e.generics[k].name), genericValue(*b.inst, e.generics[k], k).toHtmlEscaped());
+    ports = &e.ports;
+  } else if (b.bind.comp) {
+    t += QStringLiteral("Componente: %1<br>").arg(qs(project_->where(file, b.bind.comp->off)));
+    ports = &b.bind.comp->ports;
+  }
+  if (b.bind.ip) {
+    const vv::Ip& ip = *b.bind.ip;
+    t += QStringLiteral("<br><b>IP</b> %1:%2:%3:%4<br>").arg(qs(ip.vendor), qs(ip.library), qs(ip.ipName), qs(ip.version));
+    for (const auto& [k, v] : ip.params) t += QStringLiteral("CONFIG.%1 = %2<br>").arg(qs(k), qs(v).toHtmlEscaped());
+  }
+  if (b.kind != vv::BlockKind::Group) t += QStringLiteral("<br><b>Puertos</b><br>");
+  if (ports) {
+    for (const auto& p : *ports) t += portLine(p) + QStringLiteral("<br>");
+  } else {
+    for (const auto& p : b.pins) t += qs(p.name).toHtmlEscaped() + QStringLiteral("<br>");
+  }
+  details_->setText(t);
+}
+
+QString MainWindow::details() const { return details_->text(); }
 
 void MainWindow::enter(int block) {
   const vv::Block& b = level_.blocks[block];

@@ -99,6 +99,7 @@ if(VV_FLAVOR STREQUAL "cov")
     add_test(NAME ${f} COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DBIN=${CMAKE_BINARY_DIR}/_${f} -DFLAVOR=${f}
              -DCXX=${CMAKE_CXX_COMPILER} -P ${CMAKE_SOURCE_DIR}/tests/cmake/subbuild.cmake)
   endforeach()
+  set_tests_properties(release PROPERTIES RUN_SERIAL TRUE)
 endif()
 
 if(VV_FLAVOR STREQUAL "release")

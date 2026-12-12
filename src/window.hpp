@@ -22,6 +22,7 @@ public:
   void forward();
   void up();
   [[nodiscard]] QString crumbs() const;
+  [[nodiscard]] QString details() const;
 
 protected:
   void mousePressEvent(QMouseEvent* e) override;
@@ -36,6 +37,7 @@ private:
   using Path = std::vector<Step>;
   void navigate(Path p);
   void showLevel();
+  void showDetails(int block);
   void openDialog(bool folder);
   void showDiags();
 
@@ -48,4 +50,5 @@ private:
   DiagramView* view_;
   QLabel* warnings_;
   QLabel* crumbs_;
+  QLabel* details_;
 };

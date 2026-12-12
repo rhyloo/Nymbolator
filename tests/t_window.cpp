@@ -205,6 +205,47 @@ private slots:
     QTest::keyClick(v, Qt::Key_Tab);
     QCOMPARE(v->selected(), -1);
   }
+
+  void detailsPanel() {
+    MainWindow w;
+    w.resize(1400, 800);
+    w.show();
+    w.load(QStringLiteral(VV_FIXTURE));
+    DiagramView* v = w.view();
+    v->select(4);
+    QString d = w.details();
+    QVERIFY(d.startsWith(QStringLiteral("<b>frame_buffer : blk_mem_gen_1</b><br>Instancia: top.vhd:175<br>Componente: top.vhd:58<br>")));
+    QVERIFY(d.contains(QStringLiteral("<b>IP</b> xilinx.com:ip:blk_mem_gen:8.4")));
+    QCOMPARE(d.count(QStringLiteral("CONFIG.")), 12);
+    QVERIFY(d.contains(QStringLiteral("in addra : STD_LOGIC_VECTOR(18 DOWNTO 0) [19]")));
+    v->select(2);
+    d = w.details();
+    QVERIFY(d.contains(QStringLiteral("Entidad: rtl/sseg/sseg_controller.vhd:")));
+    QVERIFY(d.contains(QStringLiteral("<b>Generics</b><br>clk_freq = ")));
+    QVERIFY(d.contains(QStringLiteral("out sseg_o : STD_LOGIC_VECTOR(6 DOWNTO 0) [7]")));
+    w.enter(2);
+    QVERIFY(w.details().isEmpty());
+    v->select(2);
+    QVERIFY(w.details().contains(QStringLiteral("clk_freq = clk_freq")));
+    v->select(-1);
+    QVERIFY(w.details().isEmpty());
+    v->select(0);
+    QVERIFY(!w.details().contains(QStringLiteral("Generics")));
+    QTemporaryDir t;
+    w.load(tmpProject(t, {{"a.vhd", "entity l is generic (A : integer := 1; B : integer := 2; C : integer); port (x : in bit); end; architecture r of l is begin end;\n"
+                                    "entity t is port (q : in bit); end; architecture r of t is begin\n"
+                                    "u : entity work.l generic map (7, C => 3) port map (x => q);\n"
+                                    "g : entity work.ghost port map (p => q, '1');\n"
+                                    "k : for i in 0 to 1 generate end generate; end;"}}));
+    v->select(0);
+    d = w.details();
+    QVERIFY(d.contains(QStringLiteral("A = 7<br>B = 2<br>C = 3<br>")));
+    v->select(1);
+    d = w.details();
+    QVERIFY(d.contains(QStringLiteral("Instancia: a.vhd:4<br><br><b>Puertos</b><br>p<br><br>")));
+    v->select(2);
+    QCOMPARE(w.details(), QStringLiteral("<b>k: for i in 0 to 1</b><br>Instancia: a.vhd:5<br>"));
+  }
   void dragAndDrop() {
     Dnd w;
     QTemporaryDir d;
