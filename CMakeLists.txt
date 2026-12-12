@@ -25,8 +25,8 @@ else()
   message(FATAL_ERROR "VV_FLAVOR desconocido: ${VV_FLAVOR}")
 endif()
 
-add_library(vvcore INTERFACE)
-target_include_directories(vvcore INTERFACE src)
+add_library(vvcore STATIC src/lexer.cpp)
+target_include_directories(vvcore PUBLIC src)
 
 add_library(vvui STATIC src/window.cpp)
 target_link_libraries(vvui PUBLIC vvcore Qt6::Widgets)
@@ -57,6 +57,7 @@ endfunction()
 if(NOT VV_FLAVOR STREQUAL "release")
   vv_test(t_main src/main.cpp tests/main_hook.cpp)
   vv_test(t_text tests/t_text.cpp)
+  vv_test(t_lexer tests/t_lexer.cpp)
 endif()
 
 if(VV_FLAVOR STREQUAL "cov")
