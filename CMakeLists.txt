@@ -25,7 +25,7 @@ else()
   message(FATAL_ERROR "VV_FLAVOR desconocido: ${VV_FLAVOR}")
 endif()
 
-set(VV_CORE_SRC src/lexer.cpp src/parser.cpp src/xci.cpp)
+set(VV_CORE_SRC src/lexer.cpp src/parser.cpp src/xci.cpp src/loader.cpp)
 add_library(vvcore STATIC ${VV_CORE_SRC})
 target_include_directories(vvcore PUBLIC src)
 
@@ -62,6 +62,7 @@ if(NOT VV_FLAVOR STREQUAL "release")
   vv_test(t_lexer tests/t_lexer.cpp)
   vv_test(t_parser tests/t_parser.cpp)
   vv_test(t_xci tests/t_xci.cpp)
+  vv_test(t_loader tests/t_loader.cpp)
 endif()
 
 if(VV_FLAVOR STREQUAL "cov")
