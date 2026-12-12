@@ -29,7 +29,7 @@ set(VV_CORE_SRC src/lexer.cpp src/parser.cpp src/xci.cpp src/loader.cpp src/mode
 add_library(vvcore STATIC ${VV_CORE_SRC})
 target_include_directories(vvcore PUBLIC src)
 
-add_library(vvui STATIC src/window.cpp)
+add_library(vvui STATIC src/window.cpp src/diagram.cpp)
 target_link_libraries(vvui PUBLIC vvcore Qt6::Widgets)
 
 add_executable(vhdlview src/main.cpp)
@@ -65,6 +65,7 @@ if(NOT VV_FLAVOR STREQUAL "release")
   vv_test(t_loader tests/t_loader.cpp)
   vv_test(t_model tests/t_model.cpp)
   vv_test(t_layout tests/t_layout.cpp)
+  vv_test(t_diagram tests/t_diagram.cpp)
 endif()
 
 if(VV_FLAVOR STREQUAL "cov")

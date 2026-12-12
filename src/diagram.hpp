@@ -1,0 +1,39 @@
+#pragma once
+#include "layout.hpp"
+#include <QTransform>
+#include <QWidget>
+#include <functional>
+#include <string_view>
+
+class DiagramView : public QWidget {
+  Q_OBJECT
+public:
+  explicit DiagramView(QWidget* parent = nullptr);
+  void setContent(const vv::Level* level, vv::Geometry geo, const QString& title);
+  void fit();
+  void select(int block);
+  [[nodiscard]] int selected() const { return selected_; }
+  [[nodiscard]] int blockAt(QPoint p) const;
+  [[nodiscard]] const QTransform& view() const { return view_; }
+  [[nodiscard]] const vv::Geometry& geometry() const { return geo_; }
+  [[nodiscard]] std::function<int(std::string_view)> textMetric() const;
+
+Q_SIGNALS:
+  void blockSelected(int block);
+  void blockEntered(int block);
+
+protected:
+  void paintEvent(QPaintEvent* e) override;
+  void mouseReleaseEvent(QMouseEvent* e) override;
+  void mouseDoubleClickEvent(QMouseEvent* e) override;
+
+private:
+  void drawPin(QPainter& p, vv::Pt at, vv::Side side, const vv::Pin& pin, bool frame) const;
+  void drawBlock(QPainter& p, int b) const;
+
+  const vv::Level* level_ = nullptr;
+  vv::Geometry geo_;
+  QString title_;
+  QTransform view_;
+  int selected_ = -1;
+};

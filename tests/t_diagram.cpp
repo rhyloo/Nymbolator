@@ -1,0 +1,110 @@
+#include "diagram.hpp"
+#include <QSignalSpy>
+#include <QtTest>
+
+using vv::Dir;
+
+namespace {
+vv::Pin pin(std::string_view n, Dir d, bool bus = false) { return {n, d, bus, bus ? "4" : ""}; }
+vv::Block blk(std::string label, std::vector<vv::Pin> pins, int parent = -1, vv::BlockKind k = vv::BlockKind::Inst) {
+  vv::Block b;
+  b.kind = k;
+  b.label = std::move(label);
+  b.pins = std::move(pins);
+  b.parent = parent;
+  return b;
+}
+vv::End end(int b, int p, vv::AssocKind k = vv::AssocKind::Resolved, std::string_view t = {}) { return {b, p, k, t}; }
+const vv::Ip ip;
+
+vv::Level sample() {
+  vv::Level l;
+  l.ports = {pin("a", Dir::In), pin("z", Dir::Out, true), pin("io", Dir::Inout)};
+  l.blocks.push_back(blk("A : a", {pin("i", Dir::In), pin("o", Dir::Out, true), pin("io", Dir::Inout), pin("b", Dir::Buffer), pin("u", Dir::Unknown)}));
+  l.blocks.push_back(blk("B : ip", {pin("i", Dir::In, true), pin("o", Dir::Out)}, -1, vv::BlockKind::BlackBox));
+  l.blocks[1].bind.ip = &ip;
+  l.blocks.push_back(blk("C : bb", {pin("i", Dir::In)}, -1, vv::BlockKind::BlackBox));
+  l.blocks.push_back(blk("g: for i in 0 to 1", {}, -1, vv::BlockKind::Group));
+  l.blocks.push_back(blk("D : d", {pin("i", Dir::In)}, 3));
+  l.nets = {{"a", {end(-1, 0), end(0, 0)}},
+            {"n1", {end(0, 1), end(1, 0, vv::AssocKind::Partial, "n1(0)")}},
+            {"n2", {end(1, 1), end(-1, 1)}},
+            {"back", {end(1, 1), end(0, 4)}},
+            {"d", {end(1, 1), end(4, 0)}},
+            {"io", {end(0, 2), end(-1, 2)}},
+            {{}, {end(2, 0, vv::AssocKind::Open, "open")}},
+            {{}, {end(0, 3, vv::AssocKind::Expr, "'1'")}}};
+  return l;
+}
+
+QPoint centerOf(const DiagramView& v, int b) {
+  const auto& r = v.geometry().boxes[b];
+  return v.view().map(QPoint(r.x + r.w / 2, r.y + r.h / 2));
+}
+
+bool near(const QImage& img, QPoint p, const std::function<bool(QColor)>& ok) {
+  for (int dx = -2; dx <= 2; ++dx)
+    for (int dy = -2; dy <= 2; ++dy)
+      if (img.rect().contains(p + QPoint(dx, dy)) && ok(img.pixelColor(p + QPoint(dx, dy)))) return true;
+  return false;
+}
+}
+
+class TDiagram : public QObject {
+  Q_OBJECT
+private slots:
+  void paintsAndSelects() {
+    DiagramView v;
+    v.resize(900, 600);
+    QImage img = v.grab().toImage();
+    QCOMPARE(img.pixelColor(10, 10), QColor(Qt::white));
+    QVERIFY(v.textMetric()("abc") > 0);
+    const vv::Level l = sample();
+    v.setContent(&l, vv::layout(l, v.textMetric()), QStringLiteral("top"));
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    img = v.grab().toImage();
+    const auto& f = v.geometry().frame;
+    const QPoint ftop = v.view().map(QPoint(f.x + f.w / 2, f.y));
+    QVERIFY(near(img, ftop, [](QColor c) { return c.lightness() < 100; }));
+    QVERIFY(img.rect().contains(v.view().map(QPoint(f.x, f.y))));
+    QSignalSpy sel(&v, &DiagramView::blockSelected);
+    QSignalSpy ent(&v, &DiagramView::blockEntered);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, centerOf(v, 0));
+    QCOMPARE(sel.count(), 1);
+    QCOMPARE(sel.takeFirst().at(0).toInt(), 0);
+    QCOMPARE(v.selected(), 0);
+    img = v.grab().toImage();
+    const auto& r0 = v.geometry().boxes[0];
+    QVERIFY(near(img, v.view().map(QPoint(r0.x + r0.w / 2, r0.y)), [](QColor c) { return c.blue() > 150 && c.red() < 100; }));
+    QTest::mouseClick(&v, Qt::RightButton, {}, centerOf(v, 1));
+    QCOMPARE(sel.count(), 0);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(2, 2));
+    QCOMPARE(sel.takeFirst().at(0).toInt(), -1);
+    QCOMPARE(v.blockAt(centerOf(v, 4)), 4);
+    v.select(3);
+    v.grab();
+    v.select(1);
+    v.grab();
+    QTest::mouseDClick(&v, Qt::LeftButton, {}, centerOf(v, 2));
+    QCOMPARE(ent.count(), 1);
+    QCOMPARE(ent.takeFirst().at(0).toInt(), 2);
+    QTest::mouseDClick(&v, Qt::LeftButton, {}, QPoint(2, 2));
+    QCOMPARE(ent.count(), 0);
+  }
+  void fitClamps() {
+    DiagramView v;
+    v.resize(400, 300);
+    vv::Level l;
+    vv::Geometry g;
+    g.frame = {0, 0, 100000, 100000};
+    v.setContent(&l, g, {});
+    QCOMPARE(v.view().m11(), 0.1);
+    g.frame = {0, 0, 2, 2};
+    v.setContent(&l, g, {});
+    QCOMPARE(v.view().m11(), 8.0);
+  }
+};
+
+QTEST_MAIN(TDiagram)
+#include "t_diagram.moc"
