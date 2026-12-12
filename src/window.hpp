@@ -4,6 +4,7 @@
 #include <QMainWindow>
 #include <memory>
 
+class QComboBox;
 class QLabel;
 class QMimeData;
 
@@ -51,4 +52,5 @@ private:
   QLabel* warnings_;
   QLabel* crumbs_;
   QLabel* details_;
+  QComboBox* tops_;
 };

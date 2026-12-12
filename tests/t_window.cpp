@@ -1,5 +1,6 @@
 #include "window.hpp"
 #include <QAction>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
@@ -245,6 +246,43 @@ private slots:
     QVERIFY(d.contains(QStringLiteral("Instancia: a.vhd:4<br><br><b>Puertos</b><br>p<br><br>")));
     v->select(2);
     QCOMPARE(w.details(), QStringLiteral("<b>k: for i in 0 to 1</b><br>Instancia: a.vhd:5<br>"));
+  }
+
+  void topSelector() {
+    MainWindow w;
+    w.show();
+    auto* combo = w.findChild<QComboBox*>();
+    QVERIFY(combo && combo->count() == 0);
+    w.load(QStringLiteral(VV_FIXTURE));
+    QCOMPARE(combo->count(), 11);
+    QCOMPARE(combo->currentText(), QStringLiteral("top"));
+    QCOMPARE(combo->itemText(1), QStringLiteral("sccb_master"));
+    QVERIFY(combo->itemText(2).isEmpty());
+    QCOMPARE(combo->itemText(3), QStringLiteral("axi_block_ram_tb"));
+    QCOMPARE(combo->findText(QStringLiteral("vga_testpattern")), -1);
+    w.enter(2);
+    w.view()->select(0);
+    Q_EMIT combo->activated(1);
+    QCOMPARE(w.level().ent, w.design().find("sccb_master"));
+    QCOMPARE(w.crumbs(), QStringLiteral("sccb_master"));
+    QCOMPARE(combo->currentText(), QStringLiteral("sccb_master"));
+    QVERIFY(w.details().isEmpty());
+    w.back();
+    QCOMPARE(w.level().ent, w.design().find("sccb_master"));
+    const int tb = combo->findText(QStringLiteral("vga_testpattern_tb"));
+    Q_EMIT combo->activated(tb);
+    QCOMPARE(w.level().ent, w.design().find("vga_testpattern_tb"));
+    QCOMPARE(w.level().blocks.size(), std::size_t(1));
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end;"}}));
+    QCOMPARE(combo->count(), 2);
+    QCOMPARE(combo->currentIndex(), -1);
+    Q_EMIT w.findChild<QInputDialog*>()->textValueSelected(QStringLiteral("b"));
+    QCOMPARE(combo->currentText(), QStringLiteral("b"));
+    QTemporaryDir only;
+    w.load(tmpProject(only, {{"t.vhd", "entity t is end; architecture r of t is begin end;"}}));
+    QCOMPARE(combo->count(), 1);
+    QCOMPARE(combo->currentText(), QStringLiteral("t"));
   }
   void dragAndDrop() {
     Dnd w;

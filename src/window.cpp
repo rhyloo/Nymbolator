@@ -1,5 +1,6 @@
 #include "window.hpp"
 #include <array>
+#include <QComboBox>
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -17,7 +18,8 @@ namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
 }
 
-MainWindow::MainWindow() : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel) {
+MainWindow::MainWindow()
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox) {
   setWindowTitle(QStringLiteral("vhdlview"));
   setAcceptDrops(true);
   auto* split = new QSplitter(this);
@@ -62,6 +64,11 @@ MainWindow::MainWindow() : view_(new DiagramView), warnings_(new QLabel(this)), 
   QAction* fit = tb->addAction(QStringLiteral("Ajustar"), view_, &DiagramView::fit);
   fit->setObjectName(QStringLiteral("fit"));
   fit->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
+  tb->addSeparator();
+  tb->addWidget(new QLabel(QStringLiteral("Top: ")));
+  tb->addWidget(tops_);
+  tops_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+  connect(tops_, &QComboBox::activated, this, [this](int i) { setTop(tops_->itemData(i).toInt()); });
 }
 
 void MainWindow::openDialog(bool folder) {
@@ -104,6 +111,11 @@ void MainWindow::load(const QString& path) {
   base_.insert(base_.end(), design_.diags.begin(), design_.diags.end());
   diags_ = base_;
   showDiags();
+  tops_->clear();
+  for (const int e : design_.proposed) tops_->addItem(qs(project_->ast.entities[e].name), e);
+  if (!design_.proposed.empty() && !design_.testbenches.empty()) tops_->insertSeparator(tops_->count());
+  for (const int e : design_.testbenches) tops_->addItem(qs(project_->ast.entities[e].name), e);
+  tops_->setCurrentIndex(-1);
   if (design_.top >= 0) {
     setTop(design_.top);
     return;
@@ -123,6 +135,7 @@ void MainWindow::load(const QString& path) {
 void MainWindow::setTop(int ent) {
   history_ = {{{design_.root(ent), qs(project_->ast.entities[ent].name)}}};
   at_ = 0;
+  tops_->setCurrentIndex(tops_->findData(ent));
   showLevel();
 }
 

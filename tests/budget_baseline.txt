@@ -1,5 +1,5 @@
-size_bytes 167848
-load_ms 120
-rss_empty_kib 43196
+size_bytes 176256
+load_ms 116
+rss_empty_kib 44068
 rss_delta_kib 1912
-frame_max_us 10829
+frame_max_us 9352
