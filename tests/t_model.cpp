@@ -1,0 +1,121 @@
+#include "model.hpp"
+#include <QtTest>
+#include <filesystem>
+#include <fstream>
+#include <memory>
+
+namespace fs = std::filesystem;
+
+namespace {
+std::string s(std::string_view v) { return std::string(v); }
+
+struct Fx {
+  QTemporaryDir tmp;
+  vv::Project p;
+  vv::Design d;
+  explicit Fx(std::initializer_list<std::pair<const char*, const char*>> files) {
+    const fs::path r = tmp.path().toStdString();
+    for (const auto& [n, t] : files) {
+      fs::create_directories((r / n).parent_path());
+      std::ofstream(r / n) << t;
+    }
+    p = vv::loadProject(r);
+    d = vv::elaborate(p);
+  }
+  [[nodiscard]] std::string name(int e) const { return e < 0 ? "-" : s(p.ast.entities[e].name); }
+  [[nodiscard]] std::string names(const std::vector<int>& v) const {
+    std::string r;
+    for (const int e : v) r += name(e) + " ";
+    return r;
+  }
+};
+}
+
+class TModel : public QObject {
+  Q_OBJECT
+private slots:
+  void fixtureTop() {
+    const vv::Project p = vv::loadProject(VV_FIXTURE);
+    const vv::Design d = vv::elaborate(p);
+    QCOMPARE(d.top, d.find("top"));
+    QVERIFY(d.tied.empty());
+    QCOMPARE(d.proposed.size(), std::size_t(2));
+    QCOMPARE(d.proposed[0], d.find("top"));
+    QCOMPARE(d.proposed[1], d.find("sccb_master"));
+    QCOMPARE(d.testbenches.size(), std::size_t(8));
+    QCOMPARE(d.subtree[d.find("top")], 14);
+    QCOMPARE(d.subtree[d.find("sccb_master")], 1);
+    QVERIFY(std::find(d.proposed.begin(), d.proposed.end(), d.find("vga_testpattern")) == d.proposed.end());
+    QCOMPARE(d.diags.size(), std::size_t(3));
+    QVERIFY(d.diags[0].find("entidad blk_mem_axi_tb duplicada") != std::string::npos);
+    QVERIFY(d.diags[1].find("blk_mem_axi_lite_tb.vhd:11: arquitectura sim de una entidad desconocida") != std::string::npos);
+    QVERIFY(d.diags[2].find("vga_own no tiene fuente") != std::string::npos);
+    const auto& top = p.ast.archs[d.defaultArch(d.top)];
+    std::vector<const vv::Instance*> is;
+    vv::collect(top.body, is);
+    QCOMPARE(is.size(), std::size_t(9));
+    const auto& fb = d.binds[is[4]->id];
+    QCOMPARE(s(is[4]->label), std::string("frame_buffer"));
+    QVERIFY(fb.ent < 0 && fb.comp && fb.ip);
+    QCOMPARE(s(fb.ip->ipName), std::string("blk_mem_gen"));
+    QVERIFY(d.find("HEX_DECODER") >= 0);
+    QCOMPARE(d.find("nada"), -1);
+    QCOMPARE(d.find("zzzz"), -1);
+  }
+  void architectures() {
+    const Fx f({{"a.vhd", "entity leaf is port (a : in bit); end; architecture one of leaf is begin end; architecture two of leaf is begin end;\n"
+                          "entity solo is port (a : in bit); end; architecture r of solo is begin end;\n"
+                          "entity bare is port (a : in bit); end;\n"
+                          "architecture x of ghost is begin end;\n"
+                          "entity top is port (a : in bit); end; architecture r of top is component bb port (q : out bit); end component; begin\n"
+                          "u1 : entity work.leaf(ONE) port map (a);\nu2 : leaf port map (a => a);\nu3 : entity work.leaf(three);\n"
+                          "u4 : solo;\nu5 : bb;\nu6 : entity work.missing;\nu7 : bare; end;"}});
+    const auto& d = f.d;
+    QCOMPARE(f.name(d.top), std::string("top"));
+    QCOMPARE(d.diags.size(), std::size_t(4));
+    QCOMPARE(d.diags[0], std::string("a.vhd:4: arquitectura x de una entidad desconocida"));
+    QCOMPARE(d.diags[1], std::string("a.vhd:7: leaf: se usa la última arquitectura analizada"));
+    QCOMPARE(d.diags[2], std::string("a.vhd:8: leaf: se usa la última arquitectura analizada"));
+    QCOMPARE(d.diags[3], std::string("a.vhd:11: missing no tiene fuente ni declaración component"));
+    const auto& as = f.p.ast.archs;
+    QCOMPARE(s(as[d.binds[0].arch].name), std::string("one"));
+    QCOMPARE(s(as[d.binds[1].arch].name), std::string("two"));
+    QCOMPARE(s(as[d.binds[2].arch].name), std::string("two"));
+    QCOMPARE(s(as[d.binds[3].arch].name), std::string("r"));
+    QVERIFY(d.binds[4].ent < 0 && d.binds[4].comp && !d.binds[4].ip);
+    QVERIFY(d.binds[5].ent < 0 && !d.binds[5].comp);
+    QVERIFY(d.binds[6].ent >= 0 && d.binds[6].arch < 0);
+    QCOMPARE(d.subtree[d.top], 7);
+  }
+  void duplicatesAndCycles() {
+    const Fx f({{"a.vhd", "entity x is port (a : in bit); end; entity X is port (b : in bit); end;\n"
+                          "entity p is port (a : in bit); end; architecture r of p is begin u : q; g : for i in 0 to 1 generate w : q; end generate; end;\n"
+                          "entity q is port (a : in bit); end; architecture r of q is begin u : p; end;\n"
+                          "entity tb is end; architecture s of tb is begin d : x; end;"}});
+    const auto& d = f.d;
+    QCOMPARE(d.diags.size(), std::size_t(2));
+    QVERIFY(d.diags[0].find("entidad X duplicada") != std::string::npos);
+    QVERIFY(d.diags[1].find("instanciación cíclica de p") != std::string::npos);
+    QCOMPARE(f.name(d.find("x")), std::string("X"));
+    QCOMPARE(d.subtree[d.find("q")], 1);
+    QCOMPARE(d.subtree[d.find("p")], 2 + 2);
+    QVERIFY(d.proposed.empty());
+    QCOMPARE(f.names(d.testbenches), std::string("tb "));
+    QCOMPARE(f.name(d.top), std::string("tb"));
+  }
+  void tie() {
+    const Fx f({{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end; entity c is end;"}});
+    QCOMPARE(f.d.top, -1);
+    QCOMPARE(f.names(f.d.tied), std::string("a b "));
+    QCOMPARE(f.names(f.d.proposed), std::string("a b "));
+    QCOMPARE(f.names(f.d.testbenches), std::string("c "));
+  }
+  void empty() {
+    const Fx f({{"n.txt", "x"}});
+    QCOMPARE(f.d.top, -1);
+    QVERIFY(f.d.tied.empty() && f.d.proposed.empty());
+  }
+};
+
+QTEST_GUILESS_MAIN(TModel)
+#include "t_model.moc"
