@@ -4,10 +4,10 @@
 
 namespace vv {
 
-std::vector<int> order(std::size_t n, const std::function<bool(int, int)>& less) {
+std::vector<int> order(std::size_t n, Less less, const void* ctx) {
   std::vector<int> idx(n);
   std::iota(idx.begin(), idx.end(), 0);
-  std::stable_sort(idx.begin(), idx.end(), [&](int a, int b) { return less(a, b); });
+  std::stable_sort(idx.begin(), idx.end(), [&](int a, int b) { return less(ctx, {a, b}); });
   return idx;
 }
 
