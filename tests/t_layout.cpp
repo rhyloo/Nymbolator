@@ -256,6 +256,35 @@ private slots:
     QVERIFY(!r.contains({12, 9}));
     QVERIFY(!r.contains({12, 15}));
   }
+  void globalNets() {
+    const auto net = [](std::string_view n, std::size_t k) { return vv::Net{n, std::vector<vv::End>(k)}; };
+    for (const char* n : {"clk", "CLK", "clock", "sys_clk", "pclk", "clk100", "rst", "rst_n", "resetn", "RESET", "sysclock", "a_reset_b"}) QVERIFY2(vv::global(net(n, 3)), n);
+    for (const char* n : {"first", "burst", "data", "pixel_data", "", "_"}) QVERIFY2(!vv::global(net(n, 3)), n);
+    QVERIFY(!vv::global(net("clk", 2)));
+  }
+  void globalStubs() {
+    vv::Level l;
+    l.ports = {pin("clk", Dir::In), pin("sclk", Dir::Out), pin("rst", Dir::Inout)};
+    l.blocks = {blk("A : a", {pin("clk", Dir::In), pin("o", Dir::Out), pin("rst", Dir::In), pin("sclk", Dir::Out)}), blk("B : b", {pin("clk", Dir::In), pin("rst", Dir::In), pin("sclk", Dir::In)}),
+                blk("C : c", {pin("clk", Dir::In), pin("i", Dir::In), pin("rst", Dir::In)})};
+    l.nets = {{"clk", {end(-1, 0), end(0, 0, vv::AssocKind::Resolved, "clk"), end(1, 0, vv::AssocKind::Resolved, "clk"), end(2, 0, vv::AssocKind::Resolved, "clk")}},
+              {"d", {end(0, 1), end(2, 1)}},
+              {"sclk", {end(0, 3, vv::AssocKind::Resolved, "sclk"), end(1, 2, vv::AssocKind::Resolved, "sclk"), end(-1, 1)}},
+              {"rst", {end(-1, 2), end(0, 2, vv::AssocKind::Resolved, "rst"), end(1, 1, vv::AssocKind::Resolved, "rst"), end(2, 2, vv::AssocKind::Resolved, "rst")}}};
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
+    QCOMPARE(segsOf(g, 0), std::size_t{4});
+    QCOMPARE(segsOf(g, 2), std::size_t{3});
+    QCOMPARE(segsOf(g, 3), std::size_t{4});
+    QCOMPARE(std::count_if(g.labels.begin(), g.labels.end(), [](const vv::Label& x) { return x.kind == LabelKind::Stub && x.text == "clk" && x.net == 0; }), 3);
+    QCOMPARE(g.boxes[1].x, g.boxes[0].x);
+    QVERIFY(g.boxes[2].x > g.boxes[0].x);
+    const vv::Geometry w = vv::layout(l, metrics, true);
+    valid(w, l);
+    QVERIFY(!find(w, "clk", LabelKind::Stub));
+    QVERIFY(w.boxes[1].x > w.boxes[0].x);
+    QVERIFY(vv::layout(chain(), metrics, true) == vv::layout(chain(), metrics));
+  }
   void emptyLevel() {
     vv::Level l;
     l.ports = {pin("x", Dir::In)};

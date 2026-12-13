@@ -97,13 +97,15 @@ private slots:
     for (const int e : x.d.byName) {
       if (x.d.defaultArch(e) < 0) continue;
       const vv::Level l = vv::buildLevel(x.d, x.d.root(e));
-      const vv::Geometry g = vv::layout(l, metrics);
-      const std::string name = s(x.p.ast.entities[e].name) + ":\n";
-      QVERIFY2(chk::overlaps(g).empty(), (name + chk::join(chk::overlaps(g))).c_str());
-      QVERIFY2(chk::intoBoxes(g, l).empty(), (name + chk::join(chk::intoBoxes(g, l))).c_str());
-      QVERIFY2(chk::collinear(g).empty(), (name + chk::join(chk::collinear(g))).c_str());
-      QVERIFY2(chk::junctions(g).empty(), (name + chk::join(chk::junctions(g))).c_str());
-      QVERIFY2(chk::pinsReached(g, l).empty(), (name + chk::join(chk::pinsReached(g, l))).c_str());
+      for (const bool wires : {false, true}) {
+        const vv::Geometry g = vv::layout(l, metrics, wires);
+        const std::string name = s(x.p.ast.entities[e].name) + (wires ? " (cables):\n" : ":\n");
+        QVERIFY2(chk::overlaps(g).empty(), (name + chk::join(chk::overlaps(g))).c_str());
+        QVERIFY2(chk::intoBoxes(g, l).empty(), (name + chk::join(chk::intoBoxes(g, l))).c_str());
+        QVERIFY2(chk::collinear(g).empty(), (name + chk::join(chk::collinear(g))).c_str());
+        QVERIFY2(chk::junctions(g).empty(), (name + chk::join(chk::junctions(g))).c_str());
+        QVERIFY2(chk::pinsReached(g, l).empty(), (name + chk::join(chk::pinsReached(g, l))).c_str());
+      }
       for (const auto& net : l.nets) {
         for (const auto& end : net.ends) {
           if (end.block < 0 || l.blocks[end.block].kind == vv::BlockKind::Logic) continue;
@@ -122,16 +124,30 @@ private slots:
     QCOMPARE(got.size(), 246);
     QCOMPARE(got, want);
   }
+  void globalTop() {
+    const Loaded x;
+    const vv::Level l = vv::buildLevel(x.d, x.d.root(x.d.top));
+    const auto length = [](const vv::Geometry& g) {
+      long n = 0;
+      for (const auto& s : g.segs) n += std::abs(s.b.x - s.a.x) + std::abs(s.b.y - s.a.y);
+      return n;
+    };
+    const long stubs = length(vv::layout(l, metrics));
+    const long wires = length(vv::layout(l, metrics, true));
+    QVERIFY2(stubs * 5 <= wires * 4, (std::to_string(stubs) + " / " + std::to_string(wires)).c_str());
+  }
   void largeFont() {
     const Loaded x;
     const vv::TextMetrics big{[](std::string_view t) { return static_cast<int>(t.size()) * 9; }, 19};
     for (const int e : x.d.byName) {
       if (x.d.defaultArch(e) < 0) continue;
       const vv::Level l = vv::buildLevel(x.d, x.d.root(e));
-      const vv::Geometry g = vv::layout(l, big);
-      const std::string all = chk::join(chk::overlaps(g)) + chk::join(chk::intoBoxes(g, l)) + chk::join(chk::collinear(g)) + chk::join(chk::junctions(g)) +
-                              chk::join(chk::pinsReached(g, l));
-      QVERIFY2(all.empty(), (s(x.p.ast.entities[e].name) + ":\n" + all).c_str());
+      for (const bool wires : {false, true}) {
+        const vv::Geometry g = vv::layout(l, big, wires);
+        const std::string all = chk::join(chk::overlaps(g)) + chk::join(chk::intoBoxes(g, l)) + chk::join(chk::collinear(g)) + chk::join(chk::junctions(g)) +
+                                chk::join(chk::pinsReached(g, l));
+        QVERIFY2(all.empty(), (s(x.p.ast.entities[e].name) + ":\n" + all).c_str());
+      }
     }
   }
   void deterministic() {

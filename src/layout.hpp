@@ -75,6 +75,7 @@ constexpr int lineGap = 2;
 Side sideOf(Dir d);
 Side portSide(Dir d);
 std::string pinText(const Pin& p);
-Geometry layout(const Level& l, const TextMetrics& tm);
+bool global(const Net& n);
+Geometry layout(const Level& l, const TextMetrics& tm, bool wires = false);
 
 }

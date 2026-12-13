@@ -267,9 +267,10 @@ private slots:
     DiagramView* v = w.view();
     const auto& nets = w.level().nets;
     const int clk = static_cast<int>(std::find_if(nets.begin(), nets.end(), [](const vv::Net& n) { return n.name == "clk"; }) - nets.begin());
-    const auto& segs = v->geometry().segs;
-    const auto s = std::find_if(segs.begin(), segs.end(), [&](const vv::Seg& x) { return x.net == clk && std::abs(x.b.x - x.a.x) + std::abs(x.b.y - x.a.y) > 40; });
-    QTest::mouseClick(v, Qt::LeftButton, {}, v->view().map(QPoint((s->a.x + s->b.x) / 2, (s->a.y + s->b.y) / 2)));
+    const auto& labels = v->geometry().labels;
+    const auto s = std::find_if(labels.begin(), labels.end(), [&](const vv::Label& x) { return x.net == clk && x.kind == vv::LabelKind::Stub; });
+    QVERIFY(s != labels.end());
+    QTest::mouseClick(v, Qt::LeftButton, {}, v->view().map(QPoint(s->r.x + s->r.w / 2, s->r.y + s->r.h / 2)));
     QCOMPARE(v->selectedNet(), clk);
     const QString d = w.details();
     QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Extremos</b><br>")));

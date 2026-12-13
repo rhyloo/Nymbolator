@@ -104,7 +104,11 @@ std::pair<int, int> DiagramView::pinAt(QPoint p) const {
 
 int DiagramView::netAt(QPoint p) const {
   const int n = pinAt(p).first;
-  return n >= 0 ? n : segAt(p);
+  if (n >= 0) return n;
+  const QPointF s = view_.inverted().map(QPointF(p));
+  for (const auto& l : geo_.labels)
+    if (l.net >= 0 && l.r.contains({static_cast<int>(s.x()), static_cast<int>(s.y())})) return l.net;
+  return segAt(p);
 }
 
 int DiagramView::segAt(QPoint p) const {

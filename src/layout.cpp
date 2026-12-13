@@ -1,5 +1,6 @@
 #include "layout.hpp"
 #include <algorithm>
+#include <cctype>
 #include <climits>
 #include <cstdlib>
 #include <map>
@@ -32,6 +33,7 @@ constexpr int frameMargin = 20;
 constexpr int sweeps = 4;
 constexpr std::string_view sep = " : ";
 constexpr std::string_view ipMark = "IP";
+constexpr std::size_t minGlobal = 3;
 
 int roundTo(int v, int residue) { return v + ((residue - v) % grid + grid) % grid; }
 
@@ -66,8 +68,8 @@ struct Tree {
 
 class Layout {
 public:
-  Layout(const Level& l, const TextMetrics& tm)
-      : l_(l), tm_(tm), fh_(tm.height), pitch_(roundTo(tm.height + pinAir, 0)), track_(tm.height / 2 + trackAir), header_(tm.height + 2 * gap),
+  Layout(const Level& l, const TextMetrics& tm, bool wires)
+      : l_(l), tm_(tm), wires_(wires), fh_(tm.height), pitch_(roundTo(tm.height + pinAir, 0)), track_(tm.height / 2 + trackAir), header_(tm.height + 2 * gap),
         ext_(tm.height + lineGap) {}
 
   Geometry run() {
@@ -86,6 +88,7 @@ public:
       if (p < 0) units_.push_back(static_cast<int>(b));
     }
     for (std::size_t b = n; b-- > 0;) size(static_cast<int>(b));
+    for (const auto& net : l_.nets) glob_.push_back(!wires_ && global(net));
     edges();
     layers();
     nets();
@@ -143,7 +146,9 @@ private:
 
   void edges() {
     succ_.resize(l_.blocks.size());
-    for (const auto& net : l_.nets) {
+    for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      if (glob_[ni]) continue;
+      const Net& net = l_.nets[ni];
       for (const auto& a : net.ends) {
         for (const auto& b : net.ends) {
           if (a.block < 0 || b.block < 0 || unitOf_[a.block] == unitOf_[b.block]) continue;
@@ -202,7 +207,7 @@ private:
     for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
       const Net& net = l_.nets[ni];
       Tree& t = trees_[ni];
-      t.on = !net.name.empty() && net.ends.size() >= 2;
+      t.on = !net.name.empty() && net.ends.size() >= 2 && !glob_[ni];
       for (const auto& e : net.ends) {
         if (e.block < 0) {
           t.bus = t.bus || l_.ports[e.pin].bus;
@@ -483,6 +488,12 @@ private:
       for (std::size_t k = 0; k < net.ends.size(); ++k) {
         const End& e = net.ends[k];
         const Pt p = at(e);
+        if (e.block < 0) {
+          const Side sd = portSide(l_.ports[e.pin].dir);
+          const int dx = sd == Side::Left ? stubLen : sd == Side::Right ? -stubLen : 0;
+          g_.segs.push_back({p, {p.x + dx, dx == 0 ? p.y - stubLen : p.y}, id, l_.ports[e.pin].bus});
+          continue;
+        }
         const int y = branchY(id, e);
         const int dir = sideOf(pin(e).dir) == Side::Left ? -1 : 1;
         const int x = p.x + dir * stubLen;
@@ -614,6 +625,8 @@ private:
 
   const Level& l_;
   const TextMetrics& tm_;
+  const bool wires_;
+  std::vector<bool> glob_;
   const int fh_;
   const int pitch_;
   const int track_;
@@ -634,6 +647,19 @@ private:
 
 }
 
-Geometry layout(const Level& l, const TextMetrics& tm) { return Layout(l, tm).run(); }
+bool global(const Net& n) {
+  std::string s;
+  for (const char c : n.name) s += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  bool hit = false;
+  for (std::size_t b = 0; !hit && b <= s.size();) {
+    const std::size_t e = std::min(s.find('_', b), s.size());
+    const std::string_view t = std::string_view(s).substr(b, e - b);
+    hit = t.starts_with("clk") || t.starts_with("clock") || t.starts_with("rst") || t.starts_with("reset") || t.ends_with("clk") || t.ends_with("clock");
+    b = e + 1;
+  }
+  return hit && n.ends.size() >= minGlobal;
+}
+
+Geometry layout(const Level& l, const TextMetrics& tm, bool wires) { return Layout(l, tm, wires).run(); }
 
 }
