@@ -53,6 +53,29 @@ private slots:
     QCOMPARE(p.where(4, 0), std::string("z.vhd:1"));
     fs::permissions(r / "secret.vhd", fs::perms::owner_all);
   }
+  void identicalCopies() {
+    QTemporaryDir tmp;
+    const fs::path r = tmp.path().toStdString();
+    const char* sum = "entity sum is port (a : in bit); end;";
+    put(r / "AVivado/s.srcs/sources_1/new/Sum.vhd", sum);
+    put(r / "Sum.vhd", sum);
+    put(r / "a/x.vhd", "entity x is end;");
+    put(r / "b/x.vhd", "entity x is end;");
+    put(r / "e1.vhd", "");
+    put(r / "e2.vhd", "");
+    put(r / "d1.vhd", "entity d is end;");
+    put(r / "d2.vhd", "entity d is end; ");
+    put(r / "ip/c.xci", "<spirit:instanceName>c</spirit:instanceName>");
+    put(r / "old/ip/c.xci", "<spirit:instanceName>c</spirit:instanceName>");
+    const vv::Project p = vv::loadProject(r);
+    std::vector<std::string> paths;
+    for (const auto& f : p.files) paths.push_back(f.path);
+    QCOMPARE(paths, (std::vector<std::string>{"Sum.vhd", "a/x.vhd", "d1.vhd", "d2.vhd", "e1.vhd", "ip/c.xci"}));
+    QVERIFY(p.diags.empty());
+    QCOMPARE(p.ast.entities.size(), std::size_t(4));
+    QCOMPARE(p.ips.size(), std::size_t(1));
+    QCOMPARE(p.ips[0].file, 5U);
+  }
   void singleFileAndEmpty() {
     QTemporaryDir tmp;
     const fs::path r = tmp.path().toStdString();

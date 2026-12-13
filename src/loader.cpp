@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iterator>
+#include <map>
 
 namespace vv {
 namespace {
@@ -47,6 +48,29 @@ std::vector<Found> walk(const fs::path& root) {
   return out;
 }
 
+std::size_t depth(const std::string& rel) { return static_cast<std::size_t>(std::count(rel.begin(), rel.end(), '/')); }
+
+void unique(std::vector<SourceFile>& files, std::vector<Kind>& kinds) {
+  std::map<std::string_view, std::size_t> best;
+  std::vector<bool> keep(files.size(), true);
+  for (std::size_t i = 0; i < files.size(); ++i) {
+    const auto [it, fresh] = best.emplace(files[i].text, i);
+    if (fresh) continue;
+    const bool shallower = depth(files[i].path) < depth(files[it->second].path);
+    keep[shallower ? it->second : i] = false;
+    if (shallower) it->second = i;
+  }
+  std::size_t out = 0;
+  for (std::size_t i = 0; i < files.size(); ++i) {
+    if (!keep[i]) continue;
+    std::swap(files[out], files[i]);
+    kinds[out] = kinds[i];
+    ++out;
+  }
+  files.resize(out);
+  kinds.resize(out);
+}
+
 }
 
 Project loadProject(const fs::path& root) {
@@ -67,6 +91,7 @@ Project loadProject(const fs::path& root) {
     p.files.back().lines = LineIndex(p.files.back().text);
     kinds.push_back(f.kind);
   }
+  unique(p.files, kinds);
   if (std::count(kinds.begin(), kinds.end(), Kind::Vhdl) == 0) p.diags.emplace_back("no hay ficheros VHDL");
   for (std::uint32_t i = 0; i < p.files.size(); ++i) {
     const auto notes = kinds[i] == Kind::Vhdl ? parse(p.files[i].text, i, p.ast) : scanXci(p.files[i].text, i, p.ips);
