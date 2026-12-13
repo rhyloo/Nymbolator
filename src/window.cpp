@@ -11,6 +11,7 @@
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSplitter>
+#include <QTimer>
 #include <QToolBar>
 #include <QVBoxLayout>
 
@@ -21,6 +22,11 @@ QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<
 MainWindow::MainWindow()
     : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox) {
   setWindowTitle(QStringLiteral("vhdlview"));
+  QTimer::singleShot(0, this, [this] {
+    QFont bold = font();
+    bold.setBold(true);
+    QFontMetrics(bold).horizontalAdvance(windowTitle());
+  });
   setAcceptDrops(true);
   auto* split = new QSplitter(this);
   auto* left = new QWidget;
@@ -40,6 +46,7 @@ MainWindow::MainWindow()
   split->setStretchFactor(0, 1);
   setCentralWidget(split);
   connect(view_, &DiagramView::blockSelected, this, &MainWindow::showDetails);
+  connect(view_, &DiagramView::netSelected, this, &MainWindow::showNet);
   crumbs_->setTextFormat(Qt::RichText);
   crumbs_->setContentsMargins(vv::geo::pad, vv::geo::pad / 2, vv::geo::pad, vv::geo::pad / 2);
   connect(crumbs_, &QLabel::linkActivated, this, [this](const QString& i) {
@@ -215,6 +222,17 @@ void MainWindow::showDetails(int block) {
     for (const auto& p : *ports) t += portLine(p) + QStringLiteral("<br>");
   } else {
     for (const auto& p : b.pins) t += qs(p.name).toHtmlEscaped() + QStringLiteral("<br>");
+  }
+  details_->setText(t);
+}
+
+void MainWindow::showNet(int net) {
+  const vv::Net& n = level_.nets[net];
+  QString t = QStringLiteral("<b>Red %1</b><br><br><b>Extremos</b><br>").arg(view_->netName(net).toHtmlEscaped());
+  for (const auto& e : n.ends) {
+    const QString end = e.block < 0 ? QStringLiteral("puerto ") + qs(level_.ports[e.pin].name)
+                                    : qs(level_.blocks[e.block].inst->label) + QLatin1Char('.') + qs(level_.blocks[e.block].pins[e.pin].name);
+    t += end.toHtmlEscaped() + QStringLiteral("<br>");
   }
   details_->setText(t);
 }

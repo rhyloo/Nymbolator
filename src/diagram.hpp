@@ -10,8 +10,13 @@ public:
   void setContent(const vv::Level* level, vv::Geometry geo, const QString& title);
   void fit();
   void select(int block);
+  void selectNet(int net);
   [[nodiscard]] int selected() const { return selected_; }
+  [[nodiscard]] int selectedNet() const { return net_; }
   [[nodiscard]] int blockAt(QPoint p) const;
+  [[nodiscard]] int netAt(QPoint p) const;
+  [[nodiscard]] int segAt(QPoint p) const;
+  [[nodiscard]] QString netName(int net) const;
   [[nodiscard]] const QTransform& view() const { return view_; }
   [[nodiscard]] const vv::Geometry& geometry() const { return geo_; }
   [[nodiscard]] vv::TextMetrics textMetric() const;
@@ -19,6 +24,7 @@ public:
 Q_SIGNALS:
   void blockSelected(int block);
   void blockEntered(int block);
+  void netSelected(int net);
 
 protected:
   void paintEvent(QPaintEvent* e) override;
@@ -31,7 +37,7 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent* e) override;
 
 private:
-  void drawSeg(QPainter& p, const vv::Seg& s) const;
+  void drawSeg(QPainter& p, const vv::Seg& s, bool hi) const;
   void drawBlock(QPainter& p, int b) const;
   void drawPort(QPainter& p, std::size_t i) const;
   void drawLabel(QPainter& p, const vv::Label& l) const;
@@ -41,6 +47,7 @@ private:
   QString title_;
   QTransform view_;
   int selected_ = -1;
+  int net_ = -1;
   bool dragging_ = false;
   bool moved_ = false;
   QPoint last_;

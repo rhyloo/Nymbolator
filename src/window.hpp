@@ -39,6 +39,7 @@ private:
   void navigate(Path p);
   void showLevel();
   void showDetails(int block);
+  void showNet(int net);
   void openDialog(bool folder);
   void showDiags();
 

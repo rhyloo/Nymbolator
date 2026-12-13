@@ -1,5 +1,6 @@
 #include "diagram.hpp"
 #include <QSignalSpy>
+#include <QToolTip>
 #include <QtTest>
 
 using vv::Dir;
@@ -143,6 +144,55 @@ private slots:
     moveTo(v, QPoint(30, 30), Qt::RightButton);
     QTest::mouseRelease(&v, Qt::RightButton, {}, QPoint(30, 30));
     QCOMPARE(v.view(), t1);
+  }
+  void nets() {
+    DiagramView v;
+    v.resize(400, 400);
+    QSignalSpy ns(&v, &DiagramView::netSelected);
+    QSignalSpy bs(&v, &DiagramView::blockSelected);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(5, 5));
+    QCOMPARE(bs.takeFirst().at(0).toInt(), -1);
+    vv::Level l;
+    l.blocks = {blk("A : a", {pin("i", Dir::In)})};
+    l.nets = {{"h", {end(0, 0)}}, {{}, {end(0, 0, vv::AssocKind::Expr, "'1'")}}};
+    vv::Geometry g;
+    g.frame = {0, 0, 100, 100};
+    g.boxes = {{80, 80, 10, 10}};
+    g.pins = {{{80, 85}}};
+    g.pinSides = {{vv::Side::Left}};
+    g.segs = {{{0, 50}, {100, 50}, 0}, {{50, 0}, {50, 100}, 1}};
+    g.junctions = {{{50, 50}, 1}, {{50, 50}, 0}};
+    g.labels = {{{60, 60, 20, 10}, "x", vv::LabelKind::Net, 1}, {{60, 70, 20, 10}, "y", vv::LabelKind::Net, 0}};
+    v.setContent(&l, g, QStringLiteral("t"));
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    const auto at = [&](double x, double y) { return v.view().map(QPointF(x, y)).toPoint(); };
+    QTest::mouseClick(&v, Qt::LeftButton, {}, at(50, 50));
+    QCOMPARE(ns.takeFirst().at(0).toInt(), 0);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, at(50, 51));
+    QCOMPARE(ns.takeFirst().at(0).toInt(), 1);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, at(51, 50));
+    QCOMPARE(ns.takeFirst().at(0).toInt(), 0);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, at(80, 85));
+    QCOMPARE(ns.takeFirst().at(0).toInt(), 0);
+    QCOMPARE(v.selectedNet(), 0);
+    QCOMPARE(v.selected(), -1);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, at(86, 82));
+    QCOMPARE(bs.takeFirst().at(0).toInt(), 0);
+    QCOMPARE(v.selectedNet(), -1);
+    QTest::mouseClick(&v, Qt::LeftButton, {}, at(20, 20));
+    QCOMPARE(bs.takeFirst().at(0).toInt(), -1);
+    v.selectNet(1);
+    QCOMPARE(v.selected(), -1);
+    const QImage img = v.grab().toImage();
+    QVERIFY(near(img, at(50, 20), [](QColor c) { return c.green() > 130 && c.red() < 80 && c.blue() > 100; }));
+    QVERIFY(near(img, at(20, 50), [](QColor c) { return c.blue() > c.green() + 5 || c.lightness() < 120; }));
+    moveTo(v, at(50, 30), Qt::NoButton);
+    QCOMPARE(QToolTip::text(), QStringLiteral("'1'"));
+    moveTo(v, at(20, 20), Qt::NoButton);
+    QTRY_VERIFY(!QToolTip::isVisible());
+    v.setContent(&l, g, QStringLiteral("t"));
+    QCOMPARE(v.selectedNet(), -1);
   }
   void fitClamps() {
     DiagramView v;

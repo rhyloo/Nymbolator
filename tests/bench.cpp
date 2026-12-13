@@ -117,6 +117,10 @@ int main(int argc, char** argv) {
   frame([&] { w.enter(1); });
   frame([&] { w.up(); });
   frame([&] { w.up(); });
+  const auto& nets = w.level().nets;
+  const int clk = static_cast<int>(std::find_if(nets.begin(), nets.end(), [](const vv::Net& n) { return n.name == "clk"; }) - nets.begin());
+  frame([&] { v->selectNet(clk); });
+  frame([&] { v->select(-1); });
   report(base, "frame_max_us", worst, 16000);
   return failures;
 }

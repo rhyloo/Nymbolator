@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QToolTip>
 #include <QWheelEvent>
 #include <algorithm>
 #include <cmath>
@@ -26,6 +27,9 @@ constexpr int arrowBody = 10;
 constexpr int arrowHalf = 5;
 constexpr double maxText = 3.0;
 constexpr double half = 2.0;
+constexpr double hiWidth = 3.0;
+constexpr double pinHit = 6.0;
+constexpr double segHit = 4.0;
 constexpr QSize minSize(200, 150);
 
 QColor col(std::uint32_t rgb) { return QColor::fromRgb(static_cast<QRgb>(rgb)); }
@@ -38,6 +42,7 @@ int sign(int v) { return (v > 0) - (v < 0); }
 
 DiagramView::DiagramView(QWidget* parent) : QWidget(parent) {
   setFocusPolicy(Qt::StrongFocus);
+  setMouseTracking(true);
   setMinimumSize(minSize);
 }
 
@@ -50,6 +55,7 @@ void DiagramView::setContent(const vv::Level* level, vv::Geometry geo, const QSt
   geo_ = std::move(geo);
   title_ = title;
   selected_ = -1;
+  net_ = -1;
   fit();
 }
 
@@ -62,8 +68,50 @@ void DiagramView::fit() {
 
 void DiagramView::select(int block) {
   selected_ = block;
+  net_ = -1;
   update();
   Q_EMIT blockSelected(block);
+}
+
+void DiagramView::selectNet(int net) {
+  net_ = net;
+  selected_ = -1;
+  update();
+  Q_EMIT netSelected(net);
+}
+
+int DiagramView::netAt(QPoint p) const {
+  const QPointF s = view_.inverted().map(QPointF(p));
+  const double r = pinHit / view_.m11();
+  for (std::size_t n = 0; n < level_->nets.size(); ++n) {
+    for (const auto& e : level_->nets[n].ends) {
+      const vv::Pt at = e.block < 0 ? geo_.ports[e.pin] : geo_.pins[e.block][e.pin];
+      if (std::hypot(s.x() - at.x, s.y() - at.y) <= r) return static_cast<int>(n);
+    }
+  }
+  return segAt(p);
+}
+
+int DiagramView::segAt(QPoint p) const {
+  const QPointF s = view_.inverted().map(QPointF(p));
+  const double r = segHit / view_.m11();
+  int best = -1;
+  double bd = r;
+  for (const auto& g : geo_.segs) {
+    const double x = std::clamp(s.x(), static_cast<double>(std::min(g.a.x, g.b.x)), static_cast<double>(std::max(g.a.x, g.b.x)));
+    const double y = std::clamp(s.y(), static_cast<double>(std::min(g.a.y, g.b.y)), static_cast<double>(std::max(g.a.y, g.b.y)));
+    const double d = std::hypot(s.x() - x, s.y() - y);
+    if (d <= r && (best < 0 || d < bd)) {
+      best = g.net;
+      bd = d;
+    }
+  }
+  return best;
+}
+
+QString DiagramView::netName(int net) const {
+  const vv::Net& n = level_->nets[net];
+  return qs(n.name.empty() ? n.ends.front().text : n.name);
 }
 
 int DiagramView::blockAt(QPoint p) const {
@@ -84,7 +132,15 @@ void DiagramView::mousePressEvent(QMouseEvent* e) {
 }
 
 void DiagramView::mouseMoveEvent(QMouseEvent* e) {
-  if (!dragging_) return;
+  if (!dragging_) {
+    const int n = segAt(e->position().toPoint());
+    if (n >= 0) {
+      QToolTip::showText(e->globalPosition().toPoint(), netName(n), this);
+    } else {
+      QToolTip::hideText();
+    }
+    return;
+  }
   const QPoint d = e->position().toPoint() - last_;
   last_ = e->position().toPoint();
   moved_ = true;
@@ -94,7 +150,13 @@ void DiagramView::mouseMoveEvent(QMouseEvent* e) {
 
 void DiagramView::mouseReleaseEvent(QMouseEvent* e) {
   dragging_ = false;
-  if (e->button() == Qt::LeftButton && !moved_) select(blockAt(e->position().toPoint()));
+  if (e->button() != Qt::LeftButton || moved_) return;
+  const int n = level_ ? netAt(e->position().toPoint()) : -1;
+  if (n >= 0) {
+    selectNet(n);
+    return;
+  }
+  select(blockAt(e->position().toPoint()));
 }
 
 void DiagramView::keyPressEvent(QKeyEvent* e) {
@@ -125,8 +187,8 @@ void DiagramView::mouseDoubleClickEvent(QMouseEvent* e) {
   if (b >= 0) Q_EMIT blockEntered(b);
 }
 
-void DiagramView::drawSeg(QPainter& p, const vv::Seg& s) const {
-  QPen pen(col(s.marked ? vv::pal::warn : s.bus ? vv::pal::bus : vv::pal::bit), s.bus ? busWidth : bitWidth);
+void DiagramView::drawSeg(QPainter& p, const vv::Seg& s, bool hi) const {
+  QPen pen(col(hi ? vv::pal::hi : s.marked ? vv::pal::warn : s.bus ? vv::pal::bus : vv::pal::bit), s.bus ? busWidth : hi ? hiWidth : bitWidth);
   if (s.marked) pen.setStyle(Qt::DashLine);
   p.setPen(pen);
   p.drawLine(qp(s.a), qp(s.b));
@@ -200,6 +262,7 @@ void DiagramView::drawLabel(QPainter& p, const vv::Label& l) const {
   if (l.kind == vv::LabelKind::Group) c = vv::pal::groupText;
   const vv::AssocKind k = l.kind == vv::LabelKind::Stub ? level_->nets[l.net].ends[0].kind : vv::AssocKind::Resolved;
   if (k == vv::AssocKind::Open || k == vv::AssocKind::Expr) c = vv::pal::warn;
+  if (l.net >= 0 && l.net == net_) c = vv::pal::hiText;
   p.setPen(col(c));
   p.drawText(QPointF(0, fontMetrics().ascent() - l.r.h / half), QString::fromStdString(l.text));
 }
@@ -221,11 +284,13 @@ void DiagramView::paintEvent(QPaintEvent*) {
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
     if (level_->blocks[b].kind == vv::BlockKind::Group && shown(static_cast<int>(b))) drawBlock(p, static_cast<int>(b));
   for (const auto& s : geo_.segs)
-    if (vis.intersects(QRect(qp(s.a), qp(s.b)).normalized().adjusted(-1, -1, 1, 1))) drawSeg(p, s);
+    if (vis.intersects(QRect(qp(s.a), qp(s.b)).normalized().adjusted(-1, -1, 1, 1))) drawSeg(p, s, false);
+  for (const auto& s : geo_.segs)
+    if (s.net == net_) drawSeg(p, s, true);
   p.setPen(Qt::NoPen);
   for (const auto& j : geo_.junctions) {
     const bool bus = std::any_of(geo_.segs.begin(), geo_.segs.end(), [&](const vv::Seg& s) { return s.net == j.net && s.bus; });
-    p.setBrush(col(bus ? vv::pal::bus : vv::pal::bit));
+    p.setBrush(col(j.net == net_ ? vv::pal::hi : bus ? vv::pal::bus : vv::pal::bit));
     p.drawEllipse(qp(j.at), dot, dot);
   }
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)

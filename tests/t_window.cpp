@@ -248,6 +248,28 @@ private slots:
     QCOMPARE(w.details(), QStringLiteral("<b>k: for i in 0 to 1</b><br>Instancia: a.vhd:5<br>"));
   }
 
+  void netPanel() {
+    MainWindow w;
+    w.resize(1400, 800);
+    w.show();
+    w.load(QStringLiteral(VV_FIXTURE));
+    DiagramView* v = w.view();
+    const auto& nets = w.level().nets;
+    const int clk = static_cast<int>(std::find_if(nets.begin(), nets.end(), [](const vv::Net& n) { return n.name == "clk"; }) - nets.begin());
+    const auto& segs = v->geometry().segs;
+    const auto s = std::find_if(segs.begin(), segs.end(), [&](const vv::Seg& x) { return x.net == clk && std::abs(x.b.x - x.a.x) + std::abs(x.b.y - x.a.y) > 40; });
+    QTest::mouseClick(v, Qt::LeftButton, {}, v->view().map(QPoint((s->a.x + s->b.x) / 2, (s->a.y + s->b.y) / 2)));
+    QCOMPARE(v->selectedNet(), clk);
+    const QString d = w.details();
+    QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Extremos</b><br>")));
+    QCOMPARE(d.count(QStringLiteral("<br>")), 3 + 10);
+    QVERIFY(d.contains(QStringLiteral("puerto clk<br>")));
+    QVERIFY(d.contains(QStringLiteral("frame_buffer.clka<br>")) && d.contains(QStringLiteral("xclk_pll.clk_in1<br>")));
+    QCOMPARE(d.count(QLatin1Char('.')), 9);
+    w.enter(2);
+    QVERIFY(w.details().isEmpty());
+    QCOMPARE(v->selectedNet(), -1);
+  }
   void topSelector() {
     MainWindow w;
     w.show();
