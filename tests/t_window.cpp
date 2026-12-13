@@ -30,8 +30,8 @@ QString cells(std::initializer_list<const char*> cs) {
   return r + QStringLiteral("</tr>");
 }
 const QString tbl = QStringLiteral("<table cellspacing=\"0\" cellpadding=\"2\">");
-const QString netHead = tbl + cells({"<b>Bloque</b>", "<b>Pin</b>"});
-const QString fsmHead = tbl + cells({"<b>Desde</b>", "<b>Hasta</b>", "<b>Condición</b>"});
+const QString netHead = tbl + cells({"<b>Block</b>", "<b>Pin</b>"});
+const QString fsmHead = tbl + cells({"<b>From</b>", "<b>To</b>", "<b>Condition</b>"});
 const QString end = QStringLiteral("</table>");
 
 QString tmpProject(QTemporaryDir& d, std::initializer_list<std::pair<const char*, const char*>> files) {
@@ -40,7 +40,7 @@ QString tmpProject(QTemporaryDir& d, std::initializer_list<std::pair<const char*
 }
 QLabel* warnings(MainWindow& w) {
   for (auto* l : w.statusBar()->findChildren<QLabel*>())
-    if (l->text().endsWith(QStringLiteral("avisos"))) return l;
+    if (l->text().startsWith(QStringLiteral("warnings: "))) return l;
   return nullptr;
 }
 struct Dnd : MainWindow {
@@ -76,11 +76,11 @@ private slots:
     w.load(QStringLiteral(VV_FIXTURE));
     QCOMPARE(w.level().blocks.size(), std::size_t(9 + 8));
     QVERIFY(!w.view()->geometry().boxes.empty());
-    QVERIFY(w.statusBar()->currentMessage().endsWith(QStringLiteral("(+2 más)")));
+    QVERIFY(w.statusBar()->currentMessage().endsWith(QStringLiteral("(+2 more)")));
     QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("duplicate entity")));
     QLabel* l = warnings(w);
     QVERIFY(l && l->isVisible());
-    QCOMPARE(l->text(), QStringLiteral("3 avisos"));
+    QCOMPARE(l->text(), QStringLiteral("warnings: 3"));
     QCOMPARE(l->toolTip().count(QLatin1Char('\n')), 2);
     QTemporaryDir d;
     tmpProject(d, {{"one.vhd", "entity one is port (a : in bit); end; architecture r of one is begin u : entity work.one port map (z => a); end;"}});
@@ -105,7 +105,7 @@ private slots:
                                     "entity t is port (a : in bit); end; architecture r of t is begin u : entity work.l port map (q => a); end;"}}));
     QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("association without port q")));
     w.setTop(w.design().find("t"));
-    QCOMPARE(warnings(w)->text(), QStringLiteral("1 avisos"));
+    QCOMPARE(warnings(w)->text(), QStringLiteral("warnings: 1"));
   }
   void tie() {
     MainWindow w;
@@ -248,14 +248,14 @@ private slots:
     DiagramView* v = w.view();
     v->select(4);
     QString d = w.details();
-    QVERIFY(d.startsWith(QStringLiteral("<b>frame_buffer : blk_mem_gen_1</b><br>Instancia: top.vhd:175<br>Componente: top.vhd:58<br>")));
+    QVERIFY(d.startsWith(QStringLiteral("<b>frame_buffer : blk_mem_gen_1</b><br>Instance: top.vhd:175<br>Component: top.vhd:58<br>")));
     QVERIFY(d.contains(QStringLiteral("<b>IP</b> xilinx.com:ip:blk_mem_gen:8.4")));
-    QCOMPARE(d.section(QStringLiteral("<b>Puertos</b>"), 0, 0).count(QStringLiteral("<tr>")), 1 + 12);
+    QCOMPARE(d.section(QStringLiteral("<b>Ports</b>"), 0, 0).count(QStringLiteral("<tr>")), 1 + 12);
     QVERIFY(d.contains(cells({"in", "addra", "STD_LOGIC_VECTOR(18 DOWNTO 0)", "19"})));
     v->select(2);
     d = w.details();
-    QVERIFY(d.contains(QStringLiteral("Entidad: rtl/sseg/sseg_controller.vhd:")));
-    QVERIFY(d.contains(QStringLiteral("<b>Generics</b>") + tbl + cells({"<b>Nombre</b>", "<b>Valor</b>"}) + QStringLiteral("<tr><td>clk_freq</td><td>")));
+    QVERIFY(d.contains(QStringLiteral("Entity: rtl/sseg/sseg_controller.vhd:")));
+    QVERIFY(d.contains(QStringLiteral("<b>Generics</b>") + tbl + cells({"<b>Name</b>", "<b>Value</b>"}) + QStringLiteral("<tr><td>clk_freq</td><td>")));
     QVERIFY(d.contains(cells({"out", "sseg_o", "STD_LOGIC_VECTOR(6 DOWNTO 0)", "7"})));
     w.enter(2);
     QVERIFY(w.details().isEmpty());
@@ -276,10 +276,10 @@ private slots:
     QVERIFY(d.contains(cells({"A", "7"}) + cells({"B", "2"}) + cells({"C", "3"})));
     v->select(1);
     d = w.details();
-    QVERIFY(d.endsWith(QStringLiteral("Instancia: a.vhd:4<br><br><b>Puertos</b>") + tbl + cells({"<b>Sentido</b>", "<b>Nombre</b>", "<b>Tipo</b>", "<b>Ancho</b>"}) + cells({"", "p", "", ""}) +
+    QVERIFY(d.endsWith(QStringLiteral("Instance: a.vhd:4<br><br><b>Ports</b>") + tbl + cells({"<b>Direction</b>", "<b>Name</b>", "<b>Type</b>", "<b>Width</b>"}) + cells({"", "p", "", ""}) +
                        cells({"", "", "", ""}) + end));
     v->select(2);
-    QCOMPARE(w.details(), QStringLiteral("<b>k: for i in 0 to 1</b><br>Instancia: a.vhd:5<br>"));
+    QCOMPARE(w.details(), QStringLiteral("<b>k: for i in 0 to 1</b><br>Instance: a.vhd:5<br>"));
   }
 
   void netPanel() {
@@ -296,14 +296,14 @@ private slots:
     QTest::mouseClick(v, Qt::LeftButton, {}, v->view().map(QPoint(s->r.x + s->r.w / 2, s->r.y + s->r.h / 2)));
     QCOMPARE(v->selectedNet(), clk);
     const QString d = w.details();
-    QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Escriben</b>") + netHead + cells({"(puerto)", "clk"}) + end + QStringLiteral("<br><b>Leen</b>") + netHead));
-    QCOMPARE(d.section(QStringLiteral("<br><b>Recorrido</b>"), 0, 0).count(QStringLiteral("<tr>")), 2 + 1 + 10);
+    QVERIFY(d.startsWith(QStringLiteral("<b>Net clk</b><br><br><b>Writers</b>") + netHead + cells({"(port)", "clk"}) + end + QStringLiteral("<br><b>Readers</b>") + netHead));
+    QCOMPARE(d.section(QStringLiteral("<br><b>Path</b>"), 0, 0).count(QStringLiteral("<tr>")), 2 + 1 + 10);
     QVERIFY(d.contains(cells({"top", "clk"}) + cells({"top / SSEG_CONTROLLER", "clk"})));
     QVERIFY(d.contains(cells({"process", "clk"})));
     QVERIFY(d.contains(cells({"frame_buffer", "clka"})) && d.contains(cells({"xclk_pll", "clk_in1"})));
-    const auto rec = [](const QString& t) { return t.mid(t.indexOf(QStringLiteral("<br><b>Recorrido</b>"))); };
+    const auto rec = [](const QString& t) { return t.mid(t.indexOf(QStringLiteral("<br><b>Path</b>"))); };
     w.enter(2);
-    QVERIFY(w.details().startsWith(QStringLiteral("<b>Red clk</b>")));
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>Net clk</b>")));
     QCOMPARE(rec(w.details()), rec(d));
     QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("clk"));
     w.up();
@@ -324,15 +324,15 @@ private slots:
       w.view()->selectNet(static_cast<int>(std::find_if(nets.begin(), nets.end(), [&](const vv::Net& x) { return x.name == n; }) - nets.begin()));
       return w.details();
     };
-    const auto red = [](const char* n) { return QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b>").arg(QString::fromUtf8(n)); };
-    const QString leen = QStringLiteral("<br><b>Leen</b>");
-    const QString other = QStringLiteral("<br><b>Inout o sin dirección</b>");
-    const QString none = QStringLiteral("<br>ninguno");
-    QCOMPARE(net("i"), red("i") + netHead + cells({"(puerto)", "i"}) + end + leen + netHead + cells({"u1", "a"}) + cells({"&lt;=", "i"}) + end);
+    const auto red = [](const char* n) { return QStringLiteral("<b>Net %1</b><br><br><b>Writers</b>").arg(QString::fromUtf8(n)); };
+    const QString leen = QStringLiteral("<br><b>Readers</b>");
+    const QString other = QStringLiteral("<br><b>Inout or no direction</b>");
+    const QString none = QStringLiteral("<br>none");
+    QCOMPARE(net("i"), red("i") + netHead + cells({"(port)", "i"}) + end + leen + netHead + cells({"u1", "a"}) + cells({"&lt;=", "i"}) + end);
     QCOMPARE(net("s"), red("s") + netHead + cells({"u1", "y"}) + end + leen + netHead + cells({"&lt;=", "s"}) + end + other + netHead + cells({"u2", ""}) + end);
     QCOMPARE(net("u"), red("u") + none + leen + none + other + netHead + cells({"u2", ""}) + end);
-    QCOMPARE(net("io"), red("io") + none + leen + none + other + netHead + cells({"u1", "z"}) + cells({"(puerto)", "io"}) + end);
-    QCOMPARE(net("b"), red("b") + netHead + cells({"&lt;=", "b"}) + end + leen + netHead + cells({"(puerto)", "b"}) + end);
+    QCOMPARE(net("io"), red("io") + none + leen + none + other + netHead + cells({"u1", "z"}) + cells({"(port)", "io"}) + end);
+    QCOMPARE(net("b"), red("b") + netHead + cells({"&lt;=", "b"}) + end + leen + netHead + cells({"(port)", "b"}) + end);
   }
   void netTrace() {
     MainWindow w;
@@ -348,10 +348,10 @@ private slots:
       const auto& ns = w.level().nets;
       w.view()->selectNet(static_cast<int>(std::find_if(ns.begin(), ns.end(), [&](const vv::Net& x) { return x.name == n; }) - ns.begin()));
       const QString t = w.details();
-      const auto at = t.indexOf(QStringLiteral("<br><b>Recorrido</b>"));
+      const auto at = t.indexOf(QStringLiteral("<br><b>Path</b>"));
       return at < 0 ? QString() : t.mid(at);
     };
-    const QString head = QStringLiteral("<br><b>Recorrido</b>") + tbl + cells({"<b>Nivel</b>", "<b>Red</b>"});
+    const QString head = QStringLiteral("<br><b>Path</b>") + tbl + cells({"<b>Level</b>", "<b>Net</b>"});
     const QString all = head + cells({"t", "s"}) + cells({"t / u", "x"}) + cells({"t / u / l", "a"}) + cells({"t / v", "a"}) + cells({"t / v", "b"}) + end;
     QCOMPARE(pick("s"), all);
     QCOMPARE(pick("z"), head + cells({"t", "z"}) + cells({"t / v", "q"}) + end);
@@ -366,7 +366,7 @@ private slots:
     w.load(tmpProject(e, {{"a.vhd", src.constData()}}));
     const QString many = pick("s");
     QCOMPARE(many.count(QStringLiteral("<tr>")), 1 + 32);
-    QVERIFY(many.endsWith(QStringLiteral("</table>… y 9 más")));
+    QVERIFY(many.endsWith(QStringLiteral("</table>… and 9 more")));
   }
   void globalWires() {
     MainWindow w;
@@ -411,17 +411,17 @@ private slots:
     };
     v->select(blockNamed("comb"));
     QString t = w.details();
-    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>Máquina de estados</b><br>cur : st<br>Estados: A, B (initial)") + fsmHead + cells({"A", "B", "x = '1' and x /= '0'"}) + cells({"B", "A", ""}) + end), qPrintable(t));
+    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>State machine</b><br>cur : st<br>States: A, B (initial)") + fsmHead + cells({"A", "B", "x = '1' and x /= '0'"}) + cells({"B", "A", ""}) + end), qPrintable(t));
     QVERIFY(!t.contains(QStringLiteral("u : m2")));
     v->select(blockNamed("seq"));
     QVERIFY(w.details().contains(QStringLiteral("cur : st")));
     v->select(blockNamed("two"));
     t = w.details();
-    QVERIFY(t.contains(QStringLiteral("u : m2<br>Estados: P (initial), Q") + fsmHead + cells({"P", "Q", ""}) + cells({"Q", "P", ""}) + end) && !t.contains(QStringLiteral("cur : st")));
+    QVERIFY(t.contains(QStringLiteral("u : m2<br>States: P (initial), Q") + fsmHead + cells({"P", "Q", ""}) + cells({"Q", "P", ""}) + end) && !t.contains(QStringLiteral("cur : st")));
     v->select(blockNamed("wr"));
     QVERIFY(w.details().contains(QStringLiteral("u : m2")));
     v->select(blockNamed("<="));
-    QVERIFY(!w.details().contains(QStringLiteral("Máquina")));
+    QVERIFY(!w.details().contains(QStringLiteral("State machine")));
     w.enter(blockNamed("two"));
     QVERIFY(w.crumbs().endsWith(QStringLiteral(" / two (FSM)")));
     QCOMPARE(w.level().blocks[0].label, std::string(" : P (initial)"));
@@ -454,11 +454,11 @@ private slots:
     w.enter(1);
     QVERIFY(w.crumbs().endsWith(QStringLiteral("(FSM)")));
     v->select(1);
-    QCOMPARE(w.details(), QStringLiteral("<b>Estado B</b><br><br><b>Sale</b>") + fsmHead + cells({"B", "C", ""}) + end + QStringLiteral("<br><b>Llega</b>") + fsmHead + cells({"A", "B", "x = '1'"}) + end);
+    QCOMPARE(w.details(), QStringLiteral("<b>State B</b><br><br><b>Outgoing</b>") + fsmHead + cells({"B", "C", ""}) + end + QStringLiteral("<br><b>Incoming</b>") + fsmHead + cells({"A", "B", "x = '1'"}) + end);
     v->select(3);
-    QCOMPARE(w.details(), QStringLiteral("<b>Estado others</b><br><br><b>Sale</b>") + fsmHead + cells({"others", "A", ""}) + end + QStringLiteral("<br><b>Llega</b><br>ninguna"));
+    QCOMPARE(w.details(), QStringLiteral("<b>State others</b><br><br><b>Outgoing</b>") + fsmHead + cells({"others", "A", ""}) + end + QStringLiteral("<br><b>Incoming</b><br>none"));
     w.view()->selectNet(0);
-    QVERIFY(w.details().startsWith(QStringLiteral("<b>Red ")) && !w.details().contains(QStringLiteral("Recorrido")));
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>Net ")) && !w.details().contains(QStringLiteral("Recorrido")));
     w.back();
     QCOMPARE(w.crumbs(), top);
     w.forward();
@@ -518,9 +518,9 @@ private slots:
     const int p = static_cast<int>(std::find_if(bs.begin(), bs.end(), [](const vv::Block& b) { return b.label == " : process"; }) - bs.begin());
     w.view()->select(p);
     const QString d = w.details();
-    QVERIFY(d.startsWith(QStringLiteral("<b>process</b> <br>Fuente: top.vhd:")));
-    QVERIFY(d.contains(QStringLiteral("<b>Lee</b><br>clk, ov7670_vsync, buf1_vsync,")));
-    QVERIFY(d.contains(QStringLiteral("<b>Escribe</b><br>buf1_vsync, buf2_vsync, buf1_href")));
+    QVERIFY(d.startsWith(QStringLiteral("<b>process</b> <br>Source: top.vhd:")));
+    QVERIFY(d.contains(QStringLiteral("<b>Reads</b><br>clk, ov7670_vsync, buf1_vsync,")));
+    QVERIFY(d.contains(QStringLiteral("<b>Writes</b><br>buf1_vsync, buf2_vsync, buf1_href")));
     const int a = static_cast<int>(std::find_if(bs.begin(), bs.end(), [](const vv::Block& b) { return b.label == " : <=" && b.pins.size() == 1; }) - bs.begin());
     w.view()->select(a);
     w.resize(1400, 800);
@@ -532,8 +532,8 @@ private slots:
     for (int x = inner.left(); x < inner.right(); ++x)
       for (int y = inner.top(); y < inner.bottom(); ++y) fill += static_cast<int>(img.pixelColor(x, y) == QColor(0xE8, 0xEE, 0xF5));
     QVERIFY(fill > inner.width() * inner.height() / 2);
-    QVERIFY(w.details().startsWith(QStringLiteral("<b>&lt;=</b> <br>Fuente: top.vhd:")));
-    QVERIFY(w.details().contains(QStringLiteral("<b>Lee</b><br><br><br><b>Escribe</b><br>rst")));
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>&lt;=</b> <br>Source: top.vhd:")));
+    QVERIFY(w.details().contains(QStringLiteral("<b>Reads</b><br><br><br><b>Writes</b><br>rst")));
   }
   void search() {
     MainWindow w;
@@ -560,7 +560,7 @@ private slots:
     bool block = false;
     for (int k = 1; k <= n; ++k) {
       QTest::keyClick(f, Qt::Key_Return);
-      QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia %1 de %2").arg(k).arg(n));
+      QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("match %1 of %2").arg(k).arg(n));
       const vv::Geometry& g = w.view()->geometry();
       QRect r;
       if (w.view()->selected() >= 0) {
@@ -578,26 +578,26 @@ private slots:
     }
     QVERIFY(clk && block);
     QTest::keyClick(f, Qt::Key_Return);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("match 1 of %1").arg(n));
     QTest::keyClick(f, Qt::Key_Return);
     const int sel = w.view()->selected();
     const int net = w.view()->selectedNet();
     QTest::keyClicks(f, QStringLiteral("zz"));
     QTest::keyClick(f, Qt::Key_Return);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("sin resultados"));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("no matches"));
     QCOMPARE(w.view()->selected(), sel);
     QCOMPARE(w.view()->selectedNet(), net);
     f->selectAll();
     QTest::keyClicks(f, QStringLiteral("clk"));
     QTest::keyClick(f, Qt::Key_Return);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("match 1 of %1").arg(n));
     QTest::keyClick(f, Qt::Key_Return);
     int in = 0;
     while (!w.level().blocks[in].enterable()) ++in;
     w.enter(in);
     w.back();
     QTest::keyClick(f, Qt::Key_Return);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("match 1 of %1").arg(n));
   }
   void searchAll() {
     MainWindow w;
@@ -618,7 +618,7 @@ private slots:
     QTest::keyClicks(f, QStringLiteral("clk"));
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
     const QString first = w.statusBar()->currentMessage();
-    QVERIFY2(first.startsWith(QStringLiteral("coincidencia 1 de ")) && first.endsWith(QStringLiteral(" en todo el diseño: top")), qPrintable(first));
+    QVERIFY2(first.startsWith(QStringLiteral("match 1 of ")) && first.endsWith(QStringLiteral(" in the whole design: top")), qPrintable(first));
     const int n = first.section(QLatin1Char(' '), 3, 3).toInt();
     QVERIFY(n > 10);
     const auto selectedName = [&] {
@@ -630,7 +630,7 @@ private slots:
     for (int k = 2; k <= n; ++k) {
       QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
       const QString m = w.statusBar()->currentMessage();
-      QVERIFY2(m.startsWith(QStringLiteral("coincidencia %1 de %2 en todo el diseño: ").arg(k).arg(n)), qPrintable(m));
+      QVERIFY2(m.startsWith(QStringLiteral("match %1 of %2 in the whole design: ").arg(k).arg(n)), qPrintable(m));
       QCOMPARE(m.section(QStringLiteral(": "), 1), w.crumbs().remove(QRegularExpression(QStringLiteral("<[^>]*>"))));
       QVERIFY2(selectedName().contains(QStringLiteral("clk"), Qt::CaseInsensitive), qPrintable(selectedName()));
       levels.insert(m.section(QStringLiteral(": "), 1));
@@ -639,23 +639,23 @@ private slots:
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
     QCOMPARE(w.statusBar()->currentMessage(), first);
     QTest::keyClick(f, Qt::Key_Return);
-    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 1 de ")));
-    QVERIFY(!w.statusBar()->currentMessage().contains(QStringLiteral("todo el diseño")));
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("match 1 of ")));
+    QVERIFY(!w.statusBar()->currentMessage().contains(QStringLiteral("whole design")));
     QTest::keyClicks(f, QStringLiteral("zz"));
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("sin resultados"));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("no matches"));
     f->selectAll();
     QTest::keyClicks(f, QStringLiteral("clk"));
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
     QTest::keyClick(f, Qt::Key_Enter, Qt::ShiftModifier);
-    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 2 de ")));
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("match 2 of ")));
     w.reload();
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
-    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 1 de ")));
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("match 1 of ")));
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
     w.setTop(w.design().top);
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
-    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 1 de ")));
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("match 1 of ")));
     QTemporaryDir d;
     w.load(tmpProject(d, {{"r.vhd", "entity p is port (a : in bit); end; architecture r of p is begin uu : entity work.q port map (a => a); end;\n"
                                      "entity q is port (a : in bit); end; architecture r of q is begin uu : entity work.p port map (a => a); end;"}}));
@@ -664,10 +664,10 @@ private slots:
     QTest::keyClicks(f, QStringLiteral("uu"));
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 2 de 2 en todo el diseño: p / uu"));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("match 2 of 2 in the whole design: p / uu"));
   }
   void themes() {
-    const QString conf = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/vhdlview.conf");
+    const QString conf = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/nymbolator/nymbolator.conf");
     QFile::remove(conf);
     {
       MainWindow w;
@@ -689,7 +689,7 @@ private slots:
       QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Dark"));
       QCOMPARE(vv::pal::current().name, std::string("Dark"));
     }
-    const QString own = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/temas");
+    const QString own = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/nymbolator/themes");
     QDir().mkpath(own);
     QFile f(own + QStringLiteral("/z.ini"));
     QVERIFY(f.open(QIODevice::WriteOnly));
@@ -704,7 +704,7 @@ private slots:
       QCOMPARE(vv::pal::current().bus, 0xFF00FFU);
     }
     QDir(own).removeRecursively();
-    QSettings(conf, QSettings::IniFormat).setValue(QStringLiteral("tema"), QStringLiteral("Inexistente"));
+    QSettings(conf, QSettings::IniFormat).setValue(QStringLiteral("theme"), QStringLiteral("Inexistente"));
     {
       MainWindow w;
       QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Light"));
@@ -807,7 +807,7 @@ private slots:
     QCOMPARE(fd->nameFilters(), QStringList({QStringLiteral("PNG (*.png)"), QStringLiteral("PDF (*.pdf)")}));
     const QString ok = d.filePath(QStringLiteral("top.png"));
     Q_EMIT fd->fileSelected(ok);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("exportado a ") + ok);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("exported to ") + ok);
     QVERIFY(QFileInfo::exists(ok));
     fd->reject();
     QTRY_VERIFY(w.findChild<QFileDialog*>() == nullptr);
@@ -815,7 +815,7 @@ private slots:
     fd = w.findChild<QFileDialog*>();
     const QString bad = d.filePath(QStringLiteral("no/top.png"));
     Q_EMIT fd->fileSelected(bad);
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("no se pudo exportar ") + bad);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("could not export ") + bad);
     fd->reject();
     QTRY_VERIFY(w.findChild<QFileDialog*>() == nullptr);
     QTemporaryDir e;
@@ -910,14 +910,14 @@ private slots:
     Q_EMIT th->activated(0);
   }
   void docks() {
-    const QString conf = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/vhdlview.conf");
+    const QString conf = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/nymbolator/nymbolator.conf");
     QFile::remove(conf);
     {
       MainWindow w;
       w.show();
-      auto* tree = w.findChild<QDockWidget*>(QStringLiteral("Jerarquía"));
-      auto* info = w.findChild<QDockWidget*>(QStringLiteral("Detalles"));
-      auto* code = w.findChild<QDockWidget*>(QStringLiteral("Código"));
+      auto* tree = w.findChild<QDockWidget*>(QStringLiteral("Hierarchy"));
+      auto* info = w.findChild<QDockWidget*>(QStringLiteral("Details"));
+      auto* code = w.findChild<QDockWidget*>(QStringLiteral("Code"));
       QVERIFY(tree && info && code);
       QCOMPARE(tree->widget(), w.tree());
       QCOMPARE(code->widget()->objectName(), QStringLiteral("code"));
@@ -927,15 +927,15 @@ private slots:
       QVERIFY(info->geometry().bottom() < code->geometry().top());
       std::unique_ptr<QMenu> menu(w.createPopupMenu());
       const QList<QAction*> acts = menu->actions();
-      QVERIFY(std::any_of(acts.begin(), acts.end(), [](QAction* a) { return a->text() == QStringLiteral("Código"); }));
+      QVERIFY(std::any_of(acts.begin(), acts.end(), [](QAction* a) { return a->text() == QStringLiteral("Code"); }));
       w.addDockWidget(Qt::LeftDockWidgetArea, code);
       info->close();
       w.close();
     }
     MainWindow w;
     w.show();
-    QCOMPARE(w.dockWidgetArea(w.findChild<QDockWidget*>(QStringLiteral("Código"))), Qt::LeftDockWidgetArea);
-    QVERIFY(w.findChild<QDockWidget*>(QStringLiteral("Detalles"))->isHidden());
+    QCOMPARE(w.dockWidgetArea(w.findChild<QDockWidget*>(QStringLiteral("Code"))), Qt::LeftDockWidgetArea);
+    QVERIFY(w.findChild<QDockWidget*>(QStringLiteral("Details"))->isHidden());
     w.close();
     QFile::remove(conf);
   }
@@ -1040,6 +1040,68 @@ private slots:
     QVERIFY(!accepts(w, {QUrl::fromLocalFile(d.filePath(QStringLiteral("b.txt")))}, true));
     QVERIFY(accepts(w, {QUrl::fromLocalFile(d.filePath(QStringLiteral("a.VHDL")))}, true));
     QCOMPARE(w.level().ent, w.design().find("a"));
+  }
+  void english() {
+    MainWindow w;
+    w.show();
+    QStringList seen;
+    const auto grab = [&] {
+      for (auto* l : w.findChildren<QLabel*>()) seen << l->text();
+      for (auto* a : w.findChildren<QAction*>()) seen << a->text() << a->toolTip();
+      for (auto* k : w.findChildren<QDockWidget*>()) seen << k->windowTitle();
+      for (auto* e : w.findChildren<QLineEdit*>()) seen << e->placeholderText();
+      for (auto* dl : w.findChildren<QDialog*>()) seen << dl->windowTitle();
+      for (auto* i : w.findChildren<QInputDialog*>()) seen << i->labelText();
+      seen << w.windowTitle() << w.statusBar()->currentMessage() << w.details();
+    };
+    for (int i = 0; i < static_cast<int>(vv::pal::builtins().size()); ++i) seen << w.findChild<QComboBox*>(QStringLiteral("theme"))->itemText(i);
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity l is generic (n : natural := 1); port (a : in bit; b : out bit); end; architecture r of l is begin b <= a; end;\n"
+                                    "entity t is port (clk, x : in bit; y : out bit; z : inout bit); end;\n"
+                                    "architecture r of t is type st is (A, B); signal cur, nxt : st; signal s : bit; begin\n"
+                                    "u : entity work.l port map (a => x, b => s, q => x); v : ghost port map (p => s);\n"
+                                    "comb : process (cur, x) begin case cur is when A => nxt <= B; when others => nxt <= A; end case; end process;\n"
+                                    "seq : process (clk) begin if rising_edge(clk) then cur <= nxt; end if; end process;\n"
+                                    "y <= s; z <= s; end;\n"
+                                    "entity t2 is port (k : in bit); end; architecture r of t2 is begin end; entity t2 is end; @"}}));
+    if (auto* dlg = w.findChild<QInputDialog*>()) {
+      grab();
+      Q_EMIT dlg->textValueSelected(QStringLiteral("t"));
+      dlg->reject();
+    }
+    grab();
+    for (int b = 0; b < static_cast<int>(w.level().blocks.size()); ++b) {
+      w.view()->select(b);
+      grab();
+    }
+    for (int n = 0; n < static_cast<int>(w.level().nets.size()); ++n) {
+      w.view()->selectNet(n);
+      grab();
+    }
+    const auto& bs = w.level().blocks;
+    w.enter(static_cast<int>(std::find_if(bs.begin(), bs.end(), [](const vv::Block& b) { return b.name() == "comb"; }) - bs.begin()));
+    for (int b = 0; b < static_cast<int>(w.level().blocks.size()); ++b) {
+      w.view()->select(b);
+      grab();
+    }
+    auto* find = w.findChild<QLineEdit*>(QStringLiteral("find"));
+    for (const char* q : {"zzz", "cur"}) {
+      find->setText(QString::fromLatin1(q));
+      QTest::keyClick(find, Qt::Key_Return);
+      grab();
+      QTest::keyClick(find, Qt::Key_Return, Qt::ShiftModifier);
+      grab();
+    }
+    for (const char* a : {"openFolder", "openFile", "export"}) {
+      w.findChild<QAction*>(QString::fromLatin1(a))->trigger();
+      grab();
+      for (auto* fd : w.findChildren<QFileDialog*>()) fd->reject();
+      QTRY_VERIFY(w.findChild<QFileDialog*>() == nullptr);
+    }
+    const QRegularExpression spanish(QStringLiteral("[áéíóúñ¿¡]|\\b(de|del|sin|más|ninguno|ninguna|Abrir|Buscar|Tema|Red|Bloque|Puertos|avisos|Nivel|Fuente|Lee|Escribe|Estado|Exportar|Ajustar|Cables)\\b"),
+                                   QRegularExpression::CaseInsensitiveOption);
+    QVERIFY(seen.size() > 100);
+    for (const auto& s : seen) QVERIFY2(!spanish.match(s).hasMatch(), qPrintable(s));
   }
 };
 

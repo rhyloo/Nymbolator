@@ -34,13 +34,13 @@
 namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
 
-QString confDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/vhdlview"); }
+QString confDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/nymbolator"); }
 
-QString confPath() { return confDir() + QStringLiteral("/vhdlview.conf"); }
+QString confPath() { return confDir() + QStringLiteral("/nymbolator.conf"); }
 
 std::vector<vv::pal::Theme> allThemes() {
   auto v = vv::pal::builtins();
-  const auto own = vv::pal::load((confDir() + QStringLiteral("/temas")).toStdString());
+  const auto own = vv::pal::load((confDir() + QStringLiteral("/themes")).toStdString());
   v.insert(v.end(), own.begin(), own.end());
   return v;
 }
@@ -111,9 +111,9 @@ MainWindow::MainWindow()
     d->setWidget(w);
     addDockWidget(area, d);
   };
-  dock(QStringLiteral("Jerarquía"), tree_, Qt::LeftDockWidgetArea);
-  dock(QStringLiteral("Detalles"), scroll, Qt::RightDockWidgetArea);
-  dock(QStringLiteral("Código"), code_, Qt::RightDockWidgetArea);
+  dock(QStringLiteral("Hierarchy"), tree_, Qt::LeftDockWidgetArea);
+  dock(QStringLiteral("Details"), scroll, Qt::RightDockWidgetArea);
+  dock(QStringLiteral("Code"), code_, Qt::RightDockWidgetArea);
   connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), false); });
   connect(tree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), true); });
   setCentralWidget(left);
@@ -139,8 +139,8 @@ MainWindow::MainWindow()
   connect(watch_, &QFileSystemWatcher::directoryChanged, later, qOverload<>(&QTimer::start));
   statusBar()->addPermanentWidget(warnings_);
   warnings_->hide();
-  QToolBar* tb = addToolBar(QStringLiteral("principal"));
-  tb->setObjectName(QStringLiteral("principal"));
+  QToolBar* tb = addToolBar(QStringLiteral("main"));
+  tb->setObjectName(QStringLiteral("main"));
   struct Act {
     const char* text;
     const char* name;
@@ -152,38 +152,38 @@ MainWindow::MainWindow()
     a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
     return a;
   };
-  connect(act({.text = "Abrir carpeta…", .name = "openFolder", .key = "Ctrl+Shift+O"}), &QAction::triggered, this, [this] { openDialog(true); });
-  connect(act({.text = "Abrir fichero…", .name = "openFile", .key = "Ctrl+O"}), &QAction::triggered, this, [this] { openDialog(false); });
-  connect(act({.text = "Ajustar", .name = "fit", .key = "Ctrl+0"}), &QAction::triggered, view_, &DiagramView::fit);
-  export_ = act({.text = "Exportar…", .name = "export", .key = "Ctrl+E"});
+  connect(act({.text = "Open folder…", .name = "openFolder", .key = "Ctrl+Shift+O"}), &QAction::triggered, this, [this] { openDialog(true); });
+  connect(act({.text = "Open file…", .name = "openFile", .key = "Ctrl+O"}), &QAction::triggered, this, [this] { openDialog(false); });
+  connect(act({.text = "Fit", .name = "fit", .key = "Ctrl+0"}), &QAction::triggered, view_, &DiagramView::fit);
+  export_ = act({.text = "Export…", .name = "export", .key = "Ctrl+E"});
   connect(export_, &QAction::triggered, this, [this] {
-    auto* d = new QFileDialog(this, QStringLiteral("Exportar"));
+    auto* d = new QFileDialog(this, QStringLiteral("Export"));
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setAcceptMode(QFileDialog::AcceptSave);
     d->setNameFilters({QStringLiteral("PNG (*.png)"), QStringLiteral("PDF (*.pdf)")});
     d->setDefaultSuffix(QStringLiteral("png"));
     connect(d, &QFileDialog::fileSelected, this, [this](const QString& f) {
-      statusBar()->showMessage((view_->exportTo(f) ? QStringLiteral("exportado a %1") : QStringLiteral("no se pudo exportar %1")).arg(f));
+      statusBar()->showMessage((view_->exportTo(f) ? QStringLiteral("exported to %1") : QStringLiteral("could not export %1")).arg(f));
     });
     d->open();
   });
   export_->setEnabled(false);
-  wires_ = act({.text = "Cables globales", .name = "wires", .key = "Ctrl+G"});
+  wires_ = act({.text = "Global wires", .name = "wires", .key = "Ctrl+G"});
   wires_->setCheckable(true);
   connect(wires_, &QAction::toggled, this, [this] {
     if (!history_.empty()) draw();
   });
   tb->addSeparator();
-  tb->addWidget(new QLabel(QStringLiteral("Tema: ")));
+  tb->addWidget(new QLabel(QStringLiteral("Theme: ")));
   tb->addWidget(theme_);
   theme_->setObjectName(QStringLiteral("theme"));
   for (const auto& t : themes_) theme_->addItem(QString::fromStdString(t.name));
-  const int saved = theme_->findText(QSettings(confPath(), QSettings::IniFormat).value(QStringLiteral("tema")).toString());
+  const int saved = theme_->findText(QSettings(confPath(), QSettings::IniFormat).value(QStringLiteral("theme")).toString());
   theme_->setCurrentIndex(std::max(saved, 0));
   applyTheme(theme_->currentIndex());
   connect(theme_, &QComboBox::activated, this, [this](int i) {
     applyTheme(i);
-    QSettings(confPath(), QSettings::IniFormat).setValue(QStringLiteral("tema"), theme_->itemText(i));
+    QSettings(confPath(), QSettings::IniFormat).setValue(QStringLiteral("theme"), theme_->itemText(i));
   });
   tb->addSeparator();
   tb->addWidget(new QLabel(QStringLiteral("Top: ")));
@@ -195,7 +195,7 @@ MainWindow::MainWindow()
   tb->addWidget(find_);
   find_->setObjectName(QStringLiteral("find"));
   find_->setMaximumWidth(findWidth);
-  find_->setPlaceholderText(QStringLiteral("Buscar (Ctrl+F)"));
+  find_->setPlaceholderText(QStringLiteral("Find (Ctrl+F)"));
   connect(find_, &QLineEdit::returnPressed, this, &MainWindow::findNext);
   connect(find_, &QLineEdit::textEdited, this, [this] {
     hit_ = -1;
@@ -207,11 +207,11 @@ MainWindow::MainWindow()
     find_->setFocus();
     find_->selectAll();
   });
-  restoreState(QSettings(confPath(), QSettings::IniFormat).value(QStringLiteral("ventana")).toByteArray());
+  restoreState(QSettings(confPath(), QSettings::IniFormat).value(QStringLiteral("window")).toByteArray());
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
-  QSettings(confPath(), QSettings::IniFormat).setValue(QStringLiteral("ventana"), saveState());
+  QSettings(confPath(), QSettings::IniFormat).setValue(QStringLiteral("window"), saveState());
   QMainWindow::closeEvent(e);
 }
 
@@ -234,12 +234,12 @@ void MainWindow::findNext() {
   if (t.isEmpty()) return;
   const std::vector<int> hits = matches(level_, t);
   if (hits.empty()) {
-    statusBar()->showMessage(QStringLiteral("sin resultados"));
+    statusBar()->showMessage(QStringLiteral("no matches"));
     return;
   }
   hit_ = (hit_ + 1) % static_cast<int>(hits.size());
   focusHit(hits[hit_]);
-  statusBar()->showMessage(QStringLiteral("coincidencia %1 de %2").arg(hit_ + 1).arg(hits.size()));
+  statusBar()->showMessage(QStringLiteral("match %1 of %2").arg(hit_ + 1).arg(hits.size()));
 }
 
 void MainWindow::findAll() {
@@ -251,7 +251,7 @@ void MainWindow::findAll() {
     collect(history_[0][0].bind, {}, stack, t);
   }
   if (all_.empty()) {
-    statusBar()->showMessage(QStringLiteral("sin resultados"));
+    statusBar()->showMessage(QStringLiteral("no matches"));
     return;
   }
   allAt_ = (allAt_ + 1) % static_cast<int>(all_.size());
@@ -259,7 +259,7 @@ void MainWindow::findAll() {
   focusHit(all_[allAt_].at);
   QStringList names;
   for (const Step& s : history_[at_]) names << s.name;
-  statusBar()->showMessage(QStringLiteral("coincidencia %1 de %2 en todo el diseño: %3").arg(allAt_ + 1).arg(all_.size()).arg(names.join(QStringLiteral(" / "))));
+  statusBar()->showMessage(QStringLiteral("match %1 of %2 in the whole design: %3").arg(allAt_ + 1).arg(all_.size()).arg(names.join(QStringLiteral(" / "))));
 }
 
 void MainWindow::collect(const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack, const QString& t) {
@@ -293,7 +293,7 @@ void MainWindow::focusHit(int h) {
 }
 
 void MainWindow::openDialog(bool folder) {
-  auto* d = new QFileDialog(this, folder ? QStringLiteral("Abrir carpeta") : QStringLiteral("Abrir fichero"));
+  auto* d = new QFileDialog(this, folder ? QStringLiteral("Open folder") : QStringLiteral("Open file"));
   d->setAttribute(Qt::WA_DeleteOnClose);
   d->setFileMode(folder ? QFileDialog::Directory : QFileDialog::ExistingFile);
   if (!folder) d->setNameFilter(QStringLiteral("VHDL (*.vhd *.vhdl)"));
@@ -371,8 +371,8 @@ void MainWindow::load(const QString& path, const QStringList& keep) {
   for (const int e : design_.tied) names << qs(project_->ast.entities[e].name);
   auto* d = new QInputDialog(this);
   d->setAttribute(Qt::WA_DeleteOnClose);
-  d->setWindowTitle(QStringLiteral("Elegir top"));
-  d->setLabelText(QStringLiteral("Varias entidades empatan como top:"));
+  d->setWindowTitle(QStringLiteral("Choose top"));
+  d->setLabelText(QStringLiteral("Several entities tie as top:"));
   d->setComboBoxItems(names);
   connect(d, &QInputDialog::textValueSelected, this, [this](const QString& n) { setTop(design_.find(n.toStdString())); });
   d->open();
@@ -497,7 +497,7 @@ bool touches(const vv::Arch& arch, const vv::Fsm& m, const vv::Logic& l) {
 QString transRow(const vv::Trans& tr) { return row({qs(tr.from).toHtmlEscaped(), qs(tr.to).toHtmlEscaped(), QString::fromStdString(tr.cond).toHtmlEscaped()}); }
 
 QString transTable(const QString& rows) {
-  return rows.isEmpty() ? QStringLiteral("<br>ninguna") : table({QStringLiteral("Desde"), QStringLiteral("Hasta"), QStringLiteral("Condición")}, rows);
+  return rows.isEmpty() ? QStringLiteral("<br>none") : table({QStringLiteral("From"), QStringLiteral("To"), QStringLiteral("Condition")}, rows);
 }
 
 QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logic& l) {
@@ -508,7 +508,7 @@ QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logi
     for (const auto s : m.states) states << qs(s) + (s == m.init ? QStringLiteral(" (initial)") : QString());
     QString rows;
     for (const auto& tr : m.trans) rows += transRow(tr);
-    t += QStringLiteral("<br><br><b>Máquina de estados</b><br>%1 : %2<br>Estados: %3").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", "))) + transTable(rows);
+    t += QStringLiteral("<br><br><b>State machine</b><br>%1 : %2<br>States: %3").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", "))) + transTable(rows);
   }
   return t;
 }
@@ -531,7 +531,7 @@ void MainWindow::showDetails(int block) {
       if (vv::ci_equal(tr.from, x)) out += transRow(tr);
       if (vv::ci_equal(tr.to, x)) in += transRow(tr);
     }
-    details_->setText(QStringLiteral("<b>Estado %1</b><br><br><b>Sale</b>%2<br><b>Llega</b>%3").arg(QString::fromStdString(x).toHtmlEscaped(), transTable(out), transTable(in)));
+    details_->setText(QStringLiteral("<b>State %1</b><br><br><b>Outgoing</b>%2<br><b>Incoming</b>%3").arg(QString::fromStdString(x).toHtmlEscaped(), transTable(out), transTable(in)));
     return;
   }
   showCode({file, b.logic ? b.logic->off : b.inst->off}, true);
@@ -548,23 +548,23 @@ void MainWindow::showDetails(int block) {
       return r.join(QStringLiteral(", ")).toHtmlEscaped();
     };
     const vv::Logic& l = *b.logic;
-    details_->setText(QStringLiteral("<b>%1</b> %2<br>Fuente: %3<br><br><b>Lee</b><br>%4<br><br><b>Escribe</b><br>%5")
+    details_->setText(QStringLiteral("<b>%1</b> %2<br>Source: %3<br><br><b>Reads</b><br>%4<br><br><b>Writes</b><br>%5")
                           .arg(l.kind == vv::LogicKind::Process ? QStringLiteral("process") : QStringLiteral("&lt;="), qs(l.label).toHtmlEscaped(),
                                qs(project_->where(file, l.off)), list(l.reads), list(l.writes)));
     if (b.fsm) details_->setText(details_->text() + machinesText(arch, ast.entities[level_.ent], l));
     return;
   }
-  QString t = QStringLiteral("<b>%1</b><br>Instancia: %2<br>").arg(QString::fromStdString(b.label).toHtmlEscaped(), qs(project_->where(file, b.inst->off)));
+  QString t = QStringLiteral("<b>%1</b><br>Instance: %2<br>").arg(QString::fromStdString(b.label).toHtmlEscaped(), qs(project_->where(file, b.inst->off)));
   const std::vector<vv::Port>* ports = nullptr;
   if (b.bind.ent >= 0) {
     const vv::Entity& e = ast.entities[b.bind.ent];
-    t += QStringLiteral("Entidad: %1<br>").arg(qs(project_->where(e.file, e.off)));
+    t += QStringLiteral("Entity: %1<br>").arg(qs(project_->where(e.file, e.off)));
     QString rows;
     for (std::size_t k = 0; k < e.generics.size(); ++k) rows += row({qs(e.generics[k].name), genericValue(*b.inst, e.generics[k], k).toHtmlEscaped()});
-    if (!rows.isEmpty()) t += QStringLiteral("<br><b>Generics</b>") + table({QStringLiteral("Nombre"), QStringLiteral("Valor")}, rows);
+    if (!rows.isEmpty()) t += QStringLiteral("<br><b>Generics</b>") + table({QStringLiteral("Name"), QStringLiteral("Value")}, rows);
     ports = &e.ports;
   } else if (b.bind.comp) {
-    t += QStringLiteral("Componente: %1<br>").arg(qs(project_->where(file, b.bind.comp->off)));
+    t += QStringLiteral("Component: %1<br>").arg(qs(project_->where(file, b.bind.comp->off)));
     ports = &b.bind.comp->ports;
   }
   if (b.bind.ip) {
@@ -572,7 +572,7 @@ void MainWindow::showDetails(int block) {
     t += QStringLiteral("<br><b>IP</b> %1:%2:%3:%4").arg(qs(ip.vendor), qs(ip.library), qs(ip.ipName), qs(ip.version));
     QString rows;
     for (const auto& [k, v] : ip.params) rows += row({qs(k), qs(v).toHtmlEscaped()});
-    t += table({QStringLiteral("Parámetro"), QStringLiteral("Valor")}, rows);
+    t += table({QStringLiteral("Parameter"), QStringLiteral("Value")}, rows);
   }
   QString rows;
   if (ports) {
@@ -580,7 +580,7 @@ void MainWindow::showDetails(int block) {
   } else {
     for (const auto& p : b.pins) rows += row({QString(), qs(p.name).toHtmlEscaped(), QString(), QString()});
   }
-  if (b.kind != vv::BlockKind::Group) t += QStringLiteral("<br><b>Puertos</b>") + table({QStringLiteral("Sentido"), QStringLiteral("Nombre"), QStringLiteral("Tipo"), QStringLiteral("Ancho")}, rows);
+  if (b.kind != vv::BlockKind::Group) t += QStringLiteral("<br><b>Ports</b>") + table({QStringLiteral("Direction"), QStringLiteral("Name"), QStringLiteral("Type"), QStringLiteral("Width")}, rows);
   details_->setText(t);
 }
 
@@ -589,17 +589,17 @@ void MainWindow::showNet(int net) {
   for (const auto& e : level_.nets[net].ends) {
     const bool port = e.block < 0;
     const vv::Pin& p = port ? level_.ports[e.pin] : level_.blocks[e.block].pins[e.pin];
-    const QString owner = port ? QStringLiteral("(puerto)") : QString::fromStdString(level_.blocks[e.block].name());
+    const QString owner = port ? QStringLiteral("(port)") : QString::fromStdString(level_.blocks[e.block].name());
     qsizetype k = 2;
     if (p.dir == vv::Dir::In) k = port ? 0 : 1;
     if (p.dir == vv::Dir::Out || p.dir == vv::Dir::Buffer) k = port ? 1 : 0;
     part[k] += row({owner.toHtmlEscaped(), qs(p.name).toHtmlEscaped()});
   }
   const bool other = !part[2].isEmpty();
-  const QStringList head{QStringLiteral("Bloque"), QStringLiteral("Pin")};
-  for (qsizetype k = 0; k < 3; ++k) part[k] = part[k].isEmpty() ? QStringLiteral("<br>ninguno") : table(head, part[k]);
-  QString t = QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b>%2<br><b>Leen</b>%3").arg(view_->netName(net).toHtmlEscaped(), part[0], part[1]);
-  if (other) t += QStringLiteral("<br><b>Inout o sin dirección</b>") + part[2];
+  const QStringList head{QStringLiteral("Block"), QStringLiteral("Pin")};
+  for (qsizetype k = 0; k < 3; ++k) part[k] = part[k].isEmpty() ? QStringLiteral("<br>none") : table(head, part[k]);
+  QString t = QStringLiteral("<b>Net %1</b><br><br><b>Writers</b>%2<br><b>Readers</b>%3").arg(view_->netName(net).toHtmlEscaped(), part[0], part[1]);
+  if (other) t += QStringLiteral("<br><b>Inout or no direction</b>") + part[2];
   const Path& path = history_[at_];
   if (path.back().fsm < 0) {
     std::size_t k = path.size() - 1;
@@ -622,8 +622,8 @@ void MainWindow::showNet(int net) {
     const auto hops = vv::trace(design_, path[k].bind, name, where.join(QStringLiteral(" / ")).toStdString());
     QString rows;
     for (std::size_t i = 0; i < std::min(hops.size(), maxHops); ++i) rows += row({QString::fromStdString(hops[i].where).toHtmlEscaped(), qs(hops[i].net).toHtmlEscaped()});
-    if (hops.size() > 1) t += QStringLiteral("<br><b>Recorrido</b>") + table({QStringLiteral("Nivel"), QStringLiteral("Red")}, rows);
-    if (hops.size() > maxHops) t += QStringLiteral("… y %1 más").arg(hops.size() - maxHops);
+    if (hops.size() > 1) t += QStringLiteral("<br><b>Path</b>") + table({QStringLiteral("Level"), QStringLiteral("Net")}, rows);
+    if (hops.size() > maxHops) t += QStringLiteral("… and %1 more").arg(hops.size() - maxHops);
   }
   details_->setText(t);
 }
@@ -776,7 +776,7 @@ void MainWindow::showDiags() {
   }
   QString all;
   for (const auto& d : diags_) all += qs(d) + QLatin1Char('\n');
-  warnings_->setText(QStringLiteral("%1 avisos").arg(diags_.size()));
+  warnings_->setText(QStringLiteral("warnings: %1").arg(diags_.size()));
   warnings_->setToolTip(all.trimmed());
-  statusBar()->showMessage(qs(diags_.front()) + (diags_.size() > 1 ? QStringLiteral(" (+%1 más)").arg(diags_.size() - 1) : QString()));
+  statusBar()->showMessage(qs(diags_.front()) + (diags_.size() > 1 ? QStringLiteral(" (+%1 more)").arg(diags_.size() - 1) : QString()));
 }
