@@ -10,12 +10,12 @@ constexpr char lower(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c
 
 inline bool extended(std::string_view a) { return !a.empty() && a.front() == '\\'; }
 
-inline bool ci_equal(std::string_view a, std::string_view b) {
+[[gnu::noinline]] inline bool ci_equal(std::string_view a, std::string_view b) {
   if (extended(a) || extended(b)) return a == b;
   return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) { return lower(x) == lower(y); });
 }
 
-inline bool ci_less(std::string_view a, std::string_view b) {
+[[gnu::noinline]] inline bool ci_less(std::string_view a, std::string_view b) {
   if (extended(a) || extended(b)) return a < b;
   return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
                                       [](char x, char y) { return lower(x) < lower(y); });
