@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QStatusBar>
 #include <QScrollArea>
@@ -21,7 +22,7 @@ QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit) {
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
@@ -81,6 +82,46 @@ MainWindow::MainWindow()
   tb->addWidget(tops_);
   tops_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
   connect(tops_, &QComboBox::activated, this, [this](int i) { setTop(tops_->itemData(i).toInt()); });
+  tb->addSeparator();
+  tb->addWidget(find_);
+  find_->setObjectName(QStringLiteral("find"));
+  find_->setPlaceholderText(QStringLiteral("Buscar (Ctrl+F)"));
+  connect(find_, &QLineEdit::returnPressed, this, &MainWindow::findNext);
+  connect(find_, &QLineEdit::textEdited, this, [this] { hit_ = -1; });
+  connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, this, [this] {
+    find_->setFocus();
+    find_->selectAll();
+  });
+}
+
+void MainWindow::findNext() {
+  const QString t = find_->text();
+  if (t.isEmpty()) return;
+  const int nb = static_cast<int>(level_.blocks.size());
+  std::vector<int> hits;
+  for (int i = 0; i < nb; ++i)
+    if (qs(level_.blocks[i].name()).contains(t, Qt::CaseInsensitive)) hits.push_back(i);
+  for (std::size_t i = 0; i < level_.nets.size(); ++i)
+    if (!level_.nets[i].name.empty() && qs(level_.nets[i].name).contains(t, Qt::CaseInsensitive)) hits.push_back(nb + static_cast<int>(i));
+  if (hits.empty()) {
+    statusBar()->showMessage(QStringLiteral("sin resultados"));
+    return;
+  }
+  hit_ = (hit_ + 1) % static_cast<int>(hits.size());
+  const int h = hits[hit_];
+  const vv::Geometry& g = view_->geometry();
+  if (h < nb) {
+    view_->select(h);
+    view_->centerOn(g.boxes[h]);
+  } else {
+    const int n = h - nb;
+    view_->selectNet(n);
+    QRect r;
+    for (const vv::Seg& s : g.segs)
+      if (s.net == n) r |= QRect(QPoint(s.a.x, s.a.y), QPoint(s.b.x, s.b.y)).normalized();
+    view_->centerOn({r.x(), r.y(), r.width(), r.height()});
+  }
+  statusBar()->showMessage(QStringLiteral("coincidencia %1 de %2").arg(hit_ + 1).arg(hits.size()));
 }
 
 void MainWindow::openDialog(bool folder) {
@@ -167,6 +208,7 @@ void MainWindow::showLevel() {
   view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
   crumbs_->setText(crumbs());
   details_->clear();
+  hit_ = -1;
   QVariantList idx;
   for (std::size_t i = 1; i < p.size(); ++i) idx << p[i].block;
   for (QTreeWidgetItemIterator it(tree_); *it; ++it)

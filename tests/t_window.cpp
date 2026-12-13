@@ -5,6 +5,7 @@
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMimeData>
 #include <QStatusBar>
 #include <QtTest>
@@ -301,6 +302,70 @@ private slots:
     QVERIFY(fill > inner.width() * inner.height() / 2);
     QVERIFY(w.details().startsWith(QStringLiteral("<b>&lt;=</b> <br>Fuente: top.vhd:")));
     QVERIFY(w.details().contains(QStringLiteral("<b>Lee</b><br><br><br><b>Escribe</b><br>rst")));
+  }
+  void search() {
+    MainWindow w;
+    w.resize(1400, 800);
+    w.show();
+    w.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&w));
+    w.load(QStringLiteral(VV_FIXTURE));
+    auto* f = w.findChild<QLineEdit*>(QStringLiteral("find"));
+    QVERIFY(f && !f->hasFocus());
+    QTest::keyClick(&w, Qt::Key_F, Qt::ControlModifier);
+    QVERIFY(f->hasFocus());
+    const QString before = w.statusBar()->currentMessage();
+    QTest::keyClick(f, Qt::Key_Return);
+    QCOMPARE(w.statusBar()->currentMessage(), before);
+    QCOMPARE(w.view()->selected(), -1);
+    QTest::keyClicks(f, QStringLiteral("CLK"));
+    int n = 0;
+    for (const vv::Block& b : w.level().blocks) n += QString::fromStdString(b.name()).contains(QStringLiteral("clk"), Qt::CaseInsensitive) ? 1 : 0;
+    for (const vv::Net& k : w.level().nets) n += QString::fromUtf8(k.name.data(), static_cast<qsizetype>(k.name.size())).contains(QStringLiteral("clk"), Qt::CaseInsensitive) ? 1 : 0;
+    QVERIFY(n > 1);
+    const QPointF mid = QRectF(w.view()->rect()).center();
+    bool clk = false;
+    bool block = false;
+    for (int k = 1; k <= n; ++k) {
+      QTest::keyClick(f, Qt::Key_Return);
+      QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia %1 de %2").arg(k).arg(n));
+      const vv::Geometry& g = w.view()->geometry();
+      QRect r;
+      if (w.view()->selected() >= 0) {
+        const vv::Rect& b = g.boxes[w.view()->selected()];
+        r = QRect(b.x, b.y, b.w, b.h);
+        block = true;
+      } else {
+        QVERIFY(w.view()->selectedNet() >= 0);
+        clk = clk || w.view()->netName(w.view()->selectedNet()) == QStringLiteral("clk");
+        for (const vv::Seg& s : g.segs)
+          if (s.net == w.view()->selectedNet()) r |= QRect(QPoint(s.a.x, s.a.y), QPoint(s.b.x, s.b.y)).normalized();
+      }
+      const QPointF c = w.view()->view().map(QRectF(r).center());
+      QVERIFY(std::abs(c.x() - mid.x()) < 1 && std::abs(c.y() - mid.y()) < 1);
+    }
+    QVERIFY(clk && block);
+    QTest::keyClick(f, Qt::Key_Return);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
+    QTest::keyClick(f, Qt::Key_Return);
+    const int sel = w.view()->selected();
+    const int net = w.view()->selectedNet();
+    QTest::keyClicks(f, QStringLiteral("zz"));
+    QTest::keyClick(f, Qt::Key_Return);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("sin resultados"));
+    QCOMPARE(w.view()->selected(), sel);
+    QCOMPARE(w.view()->selectedNet(), net);
+    f->selectAll();
+    QTest::keyClicks(f, QStringLiteral("clk"));
+    QTest::keyClick(f, Qt::Key_Return);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
+    QTest::keyClick(f, Qt::Key_Return);
+    int in = 0;
+    while (!w.level().blocks[in].enterable()) ++in;
+    w.enter(in);
+    w.back();
+    QTest::keyClick(f, Qt::Key_Return);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
   }
   void hierarchyTree() {
     MainWindow w;

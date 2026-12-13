@@ -73,6 +73,13 @@ void DiagramView::select(int block) {
   Q_EMIT blockSelected(block);
 }
 
+void DiagramView::centerOn(const vv::Rect& r) {
+  const QPointF c = view_.map(QRectF(qr(r)).center());
+  const QPointF d = QRectF(rect()).center() - c;
+  view_ *= QTransform::fromTranslate(d.x(), d.y());
+  update();
+}
+
 void DiagramView::selectNet(int net) {
   net_ = net;
   selected_ = -1;

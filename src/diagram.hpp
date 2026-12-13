@@ -11,6 +11,7 @@ public:
   void fit();
   void select(int block);
   void selectNet(int net);
+  void centerOn(const vv::Rect& r);
   [[nodiscard]] int selected() const { return selected_; }
   [[nodiscard]] int selectedNet() const { return net_; }
   [[nodiscard]] int blockAt(QPoint p) const;

@@ -7,6 +7,7 @@
 
 class QComboBox;
 class QLabel;
+class QLineEdit;
 class QMimeData;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -50,6 +51,7 @@ private:
   void buildTree();
   void addLevel(QTreeWidgetItem* item, const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack);
   void goTo(const QVariantList& path, bool enterLast);
+  void findNext();
 
   std::unique_ptr<vv::Project> project_;
   vv::Design design_;
@@ -63,4 +65,6 @@ private:
   QLabel* details_;
   QComboBox* tops_;
   QTreeWidget* tree_;
+  QLineEdit* find_;
+  int hit_ = -1;
 };
