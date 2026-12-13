@@ -310,6 +310,36 @@ private slots:
     a->trigger();
     QVERIFY(stubs() > 0);
   }
+  void fsmDetails() {
+    MainWindow w;
+    w.show();
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity det is port (clk, x : in bit; y : out bit); end;\n"
+                                     "architecture r of det is type st is (A, B); type m2 is (P, Q); signal cur : st := B; signal nxt : st; signal u : m2; begin\n"
+                                     "comb : process (cur, x) begin case cur is when A => if x = '1' and x /= '0' then nxt <= B; end if; when B => nxt <= A; end case; end process;\n"
+                                     "seq : process (clk) begin if rising_edge(clk) then cur <= nxt; end if; end process;\n"
+                                     "two : process (clk) begin case u is when P => u <= Q; when Q => u <= P; end case; end process;\n"
+                                     "wr : process begin u <= P; wait; end process;\n"
+                                     "y <= x; end;"}}));
+    DiagramView* v = w.view();
+    const auto blockNamed = [&](const char* n) {
+      const auto& bs = w.level().blocks;
+      return static_cast<int>(std::find_if(bs.begin(), bs.end(), [&](const vv::Block& b) { return b.name() == n; }) - bs.begin());
+    };
+    v->select(blockNamed("comb"));
+    QString t = w.details();
+    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>Máquina de estados</b><br>cur : st<br>Estados: A, B (inicial)<br>A → B si x = '1' and x /= '0'<br>B → A<br>")), qPrintable(t));
+    QVERIFY(!t.contains(QStringLiteral("u : m2")));
+    v->select(blockNamed("seq"));
+    QVERIFY(w.details().contains(QStringLiteral("cur : st")));
+    v->select(blockNamed("two"));
+    t = w.details();
+    QVERIFY(t.contains(QStringLiteral("u : m2<br>Estados: P (inicial), Q<br>P → Q<br>Q → P<br>")) && !t.contains(QStringLiteral("cur : st")));
+    v->select(blockNamed("wr"));
+    QVERIFY(w.details().contains(QStringLiteral("u : m2")));
+    v->select(blockNamed("<="));
+    QVERIFY(!w.details().contains(QStringLiteral("Máquina")));
+  }
   void followSignal() {
     MainWindow w;
     w.resize(1200, 800);

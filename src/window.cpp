@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include "fsm.hpp"
 #include "palette.hpp"
 #include <algorithm>
 #include <array>
@@ -329,6 +330,27 @@ QString genericValue(const vv::Instance& i, const vv::Port& g, std::size_t k) {
 
 }
 
+namespace {
+
+QString machinesText(const vv::Arch& arch, const vv::Logic& l) {
+  QString t;
+  for (const auto& m : vv::machines(arch)) {
+    const auto mine = [&](std::string_view n) {
+      return std::any_of(arch.sigs.begin(), arch.sigs.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n) && vv::ci_equal(p.type, m.type); });
+    };
+    if (std::none_of(l.reads.begin(), l.reads.end(), mine) && std::none_of(l.writes.begin(), l.writes.end(), mine)) continue;
+    QStringList states;
+    for (const auto s : m.states) states << qs(s) + (s == m.init ? QStringLiteral(" (inicial)") : QString());
+    t += QStringLiteral("<br><br><b>Máquina de estados</b><br>%1 : %2<br>Estados: %3<br>").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", ")));
+    for (const auto& tr : m.trans)
+      t += (qs(tr.from) + QStringLiteral(" → ") + qs(tr.to) + (tr.cond.empty() ? QString() : QStringLiteral(" si ") + QString::fromStdString(tr.cond))).toHtmlEscaped() +
+           QStringLiteral("<br>");
+  }
+  return t;
+}
+
+}
+
 void MainWindow::showDetails(int block) {
   if (block < 0) {
     details_->clear();
@@ -354,6 +376,7 @@ void MainWindow::showDetails(int block) {
     details_->setText(QStringLiteral("<b>%1</b> %2<br>Fuente: %3<br><br><b>Lee</b><br>%4<br><br><b>Escribe</b><br>%5")
                           .arg(l.kind == vv::LogicKind::Process ? QStringLiteral("process") : QStringLiteral("&lt;="), qs(l.label).toHtmlEscaped(),
                                qs(project_->where(file, l.off)), list(l.reads), list(l.writes)));
+    if (b.fsm) details_->setText(details_->text() + machinesText(arch, l));
     return;
   }
   QString t = QStringLiteral("<b>%1</b><br>Instancia: %2<br>").arg(QString::fromStdString(b.label).toHtmlEscaped(), qs(project_->where(file, b.inst->off)));
