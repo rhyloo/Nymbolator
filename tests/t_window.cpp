@@ -359,6 +359,14 @@ private slots:
     QCOMPARE(pick("x"), all);
     QCOMPARE(pick("y"), QString());
     QCOMPARE(pick("i"), head + cells({"t / u", "i"}) + cells({"t / u / l", "q"}) + end);
+    QTemporaryDir e;
+    QString wide = QStringLiteral("entity leaf is port (a : in bit); end; architecture r of leaf is begin end;\nentity t is port (s : in bit); end; architecture r of t is begin\n");
+    for (int i = 0; i < 40; ++i) wide += QStringLiteral("u%1 : entity work.leaf port map (a => s);\n").arg(i);
+    const QByteArray src = (wide + QStringLiteral("end;")).toUtf8();
+    w.load(tmpProject(e, {{"a.vhd", src.constData()}}));
+    const QString many = pick("s");
+    QCOMPARE(many.count(QStringLiteral("<tr>")), 1 + 32);
+    QVERIFY(many.endsWith(QStringLiteral("</table>… y 9 más")));
   }
   void globalWires() {
     MainWindow w;

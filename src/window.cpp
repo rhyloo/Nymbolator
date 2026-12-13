@@ -46,6 +46,7 @@ std::vector<vv::pal::Theme> allThemes() {
 }
 constexpr int findWidth = 220;
 constexpr int reloadDelay = 300;
+constexpr std::size_t maxHops = 32;
 
 constexpr std::string_view reserved = " abs access after alias all and architecture array assert assume assume_guarantee attribute begin block body buffer bus case component configuration constant context cover default disconnect downto else elsif end entity exit fairness file for force function generate generic group guarded if impure in inertial inout is label library linkage literal loop map mod nand new next nor not null of on open or others out package parameter port postponed procedure process property protected pure range record register reject release rem report restrict restrict_guarantee return rol ror select sequence severity shared signal sla sll sra srl strong subtype then to transport type unaffected units until use variable vmode vprop vunit wait when while with xnor xor ";
 
@@ -620,8 +621,9 @@ void MainWindow::showNet(int net) {
     for (std::size_t i = 0; i <= k; ++i) where << path[i].name;
     const auto hops = vv::trace(design_, path[k].bind, name, where.join(QStringLiteral(" / ")).toStdString());
     QString rows;
-    for (const auto& h : hops) rows += row({QString::fromStdString(h.where).toHtmlEscaped(), qs(h.net).toHtmlEscaped()});
+    for (std::size_t i = 0; i < std::min(hops.size(), maxHops); ++i) rows += row({QString::fromStdString(hops[i].where).toHtmlEscaped(), qs(hops[i].net).toHtmlEscaped()});
     if (hops.size() > 1) t += QStringLiteral("<br><b>Recorrido</b>") + table({QStringLiteral("Nivel"), QStringLiteral("Red")}, rows);
+    if (hops.size() > maxHops) t += QStringLiteral("… y %1 más").arg(hops.size() - maxHops);
   }
   details_->setText(t);
 }
