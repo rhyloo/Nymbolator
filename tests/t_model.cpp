@@ -121,6 +121,21 @@ private slots:
     QVERIFY(vv::classify("s|t", vis, n) == vv::AssocKind::Expr);
     QVERIFY(vv::classify("Z9_x", {"z9_X"}, n) == vv::AssocKind::Resolved);
   }
+  void notation() {
+    QCOMPARE(vv::bracket("7 downto 0"), std::string("[7:0]"));
+    QCOMPARE(vv::bracket("7 DOWNTO 0"), std::string("[7:0]"));
+    QCOMPARE(vv::bracket("0 To 7"), std::string("[0:7]"));
+    QCOMPARE(vv::bracket("W - 1 downto 0"), std::string("[W - 1:0]"));
+    QCOMPARE(vv::bracket("  total\tdownto\n x_to "), std::string("[total:x_to]"));
+    QCOMPARE(vv::bracket("f(a to b) downto 0"), std::string("[f(a to b):0]"));
+    QCOMPARE(vv::bracket("a_b|c downto 0"), std::string("[a_b|c:0]"));
+    QCOMPARE(vv::bracket("3"), std::string("[3]"));
+    QCOMPARE(vv::bracket(""), std::string("[]"));
+    QCOMPARE(vv::bracket("   "), std::string("[]"));
+    QCOMPARE(vv::slice("data_i(3 DOWNTO 0)"), std::string("data_i[3:0]"));
+    QCOMPARE(vv::slice("edge(0)"), std::string("edge[0]"));
+    QCOMPARE(vv::slice("m ( i + 1 )"), std::string("m[i + 1]"));
+  }
   void fixtureLevel() {
     const vv::Project p = vv::loadProject(VV_FIXTURE);
     const vv::Design d = vv::elaborate(p);
@@ -132,7 +147,7 @@ private slots:
     QVERIFY(l.blocks[0].kind == vv::BlockKind::BlackBox && !l.blocks[0].enterable());
     QCOMPARE(l.blocks[2].label, std::string("SSEG_CONTROLLER : sseg_controller"));
     QVERIFY(l.blocks[2].kind == vv::BlockKind::Inst && l.blocks[2].enterable());
-    QCOMPARE(l.ports[8].width, std::string("8"));
+    QCOMPARE(l.ports[8].width, std::string("[7:0]"));
     QVERIFY(l.ports[8].bus);
     std::size_t ends = 0;
     for (const auto& n : l.nets) ends += n.ends.size();
@@ -161,7 +176,8 @@ private slots:
     QCOMPARE(l.diags.size(), std::size_t(2));
     QVERIFY(l.diags[0].find("u1: asociación sin puerto") != std::string::npos);
     QVERIFY(l.diags[1].find("u2: asociación sin puerto nope") != std::string::npos);
-    QCOMPARE(l.ports[3].width, std::string("0 to n"));
+    QCOMPARE(l.ports[3].width, std::string("[0:n]"));
+    QVERIFY(l.ports[0].width.empty());
     QCOMPARE(l.blocks.size(), std::size_t(9));
     QCOMPARE(l.blocks[0].pins.size(), std::size_t(4));
     QCOMPARE(l.blocks[1].pins.size(), std::size_t(4));

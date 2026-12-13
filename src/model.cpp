@@ -143,9 +143,45 @@ private:
 
 Design elaborate(const Project& p) { return Elab(p).run(); }
 
-Pin pinOf(const Port& p) {
-  return {p.name, p.dir, p.bus, p.width > 0 ? std::to_string(p.width) : std::string(p.range)};
+namespace {
+
+bool idChar(char c) {
+  const char l = lower(c);
+  return (l >= 'a' && l <= 'z') || (l >= '0' && l <= '9') || c == '_';
 }
+
+std::string trimmed(std::string_view s) {
+  const auto b = s.find_first_not_of(" \t\r\n");
+  if (b == std::string_view::npos) return {};
+  return std::string(s.substr(b, s.find_last_not_of(" \t\r\n") - b + 1));
+}
+
+}
+
+std::string bracket(std::string_view r) {
+  int depth = 0;
+  std::size_t i = 0;
+  while (i < r.size()) {
+    if (!idChar(r[i])) {
+      depth += static_cast<int>(r[i] == '(') - static_cast<int>(r[i] == ')');
+      ++i;
+      continue;
+    }
+    std::size_t j = i;
+    while (j < r.size() && idChar(r[j])) ++j;
+    const auto w = r.substr(i, j - i);
+    if (depth == 0 && (ci_equal(w, "downto") || ci_equal(w, "to"))) return "[" + trimmed(r.substr(0, i)) + ":" + trimmed(r.substr(j)) + "]";
+    i = j;
+  }
+  return "[" + trimmed(r) + "]";
+}
+
+std::string slice(std::string_view actual) {
+  const auto o = actual.find('(');
+  return trimmed(actual.substr(0, o)) + bracket(actual.substr(o + 1, actual.rfind(')') - o - 1));
+}
+
+Pin pinOf(const Port& p) { return {p.name, p.dir, p.bus, p.bus ? bracket(p.range) : std::string()}; }
 
 AssocKind classify(std::string_view a, const std::vector<std::string_view>& visible, std::string_view& net) {
   if (ci_equal(a, "open")) return AssocKind::Open;

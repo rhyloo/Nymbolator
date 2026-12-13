@@ -71,6 +71,8 @@ struct Level {
 
 void collect(const std::vector<Stmt>& body, std::vector<const Instance*>& out);
 Design elaborate(const Project& p);
+std::string bracket(std::string_view range);
+std::string slice(std::string_view actual);
 Pin pinOf(const Port& p);
 AssocKind classify(std::string_view actual, const std::vector<std::string_view>& visible, std::string_view& net);
 Level buildLevel(const Design& d, const Bind& b);

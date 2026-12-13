@@ -4,7 +4,7 @@
 using vv::Dir;
 
 namespace {
-vv::Pin pin(std::string_view n, Dir d, bool bus = false) { return {n, d, bus, bus ? "4" : ""}; }
+vv::Pin pin(std::string_view n, Dir d, bool bus = false) { return {n, d, bus, bus ? "[3:0]" : ""}; }
 vv::Block blk(std::string label, std::vector<vv::Pin> pins, int parent = -1, vv::BlockKind k = vv::BlockKind::Inst) {
   vv::Block b;
   b.kind = k;
@@ -68,10 +68,10 @@ private slots:
     QCOMPARE(g.pins[0][1].x, g.boxes[0].x + g.boxes[0].w);
     QVERIFY(g.pinSides[0][4] == vv::Side::Left);
     QCOMPARE(g.wires.size(), std::size_t(17));
-    QCOMPARE(g.wires.back().label, std::string("multi(0)"));
+    QCOMPARE(g.wires.back().label, std::string("multi[0]"));
     QVERIFY(g.wires.back().marked);
     const auto& w1 = g.wires[1];
-    QCOMPARE(w1.label, std::string("n1(3 downto 0)"));
+    QCOMPARE(w1.label, std::string("n1[3:0]"));
     QVERIFY(w1.marked && w1.bus);
     QCOMPARE(w1.pts.size(), std::size_t(4));
     QCOMPARE(w1.pts.front(), g.pins[0][1]);
@@ -82,6 +82,7 @@ private slots:
     QVERIFY(open->marked && open->pts.size() == 2 && open->pts[1].x > open->pts[0].x);
     const auto expr = std::find_if(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "'0'"; });
     QVERIFY(expr->pts[1].y > expr->pts[0].y);
+    QVERIFY(std::any_of(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "lonely[0]"; }));
     const auto solo = std::find_if(g.wires.begin(), g.wires.end(), [&](const vv::Wire& w) { return w.pts.size() == 2 && w.pts[0] == g.ports[0]; });
     QVERIFY(g.wires[2].label.empty());
     QVERIFY(!solo->marked && solo->pts[1].x < solo->pts[0].x);

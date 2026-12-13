@@ -254,7 +254,7 @@ private:
           const Side s = sideAt(e);
           const int dx = s == Side::Left ? -geo::stub : s == Side::Right ? geo::stub : 0;
           const int dy = s == Side::Bottom ? geo::stub : 0;
-          g_.wires.push_back({{p, {p.x + dx, p.y + dy}}, std::string(e.text), bus(e), e.kind != AssocKind::Resolved});
+          g_.wires.push_back({{p, {p.x + dx, p.y + dy}}, e.kind == AssocKind::Partial ? slice(e.text) : std::string(e.text), bus(e), e.kind != AssocKind::Resolved});
         }
         continue;
       }
@@ -268,7 +268,7 @@ private:
         const Pt b = at(e);
         const int c = channelOf(e);
         const End& lab = e.kind == AssocKind::Partial ? e : se;
-        Wire w{{}, std::string(lab.kind == AssocKind::Partial ? lab.text : first ? net.name : std::string_view()), bus(se) || bus(e),
+        Wire w{{}, lab.kind == AssocKind::Partial ? slice(lab.text) : std::string(first ? net.name : std::string_view()), bus(se) || bus(e),
                se.kind == AssocKind::Partial || e.kind == AssocKind::Partial};
         if (c < 0) {
           w.pts = {a, {b.x, a.y}, b};

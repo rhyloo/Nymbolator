@@ -141,7 +141,7 @@ void DiagramView::drawPin(QPainter& p, vv::Pt at, vv::Side side, const vv::Pin& 
   } else {
     p.drawPolygon(shape);
   }
-  const QString name = qs(pin.name) + (pin.bus ? QStringLiteral(" [%1]").arg(QString::fromStdString(pin.width)) : QString());
+  const QString name = qs(pin.name) + (pin.width.empty() ? QString() : QLatin1Char(' ') + QString::fromStdString(pin.width));
   const int w = fontMetrics().horizontalAdvance(name);
   const int dy = fontMetrics().ascent() / 2 - 1;
   if (side == vv::Side::Bottom) {
