@@ -49,6 +49,7 @@ private:
     vv::Bind bind;
     QString name;
     int block = -1;
+    int fsm = -1;
   };
   using Path = std::vector<Step>;
   void navigate(Path p);
@@ -71,6 +72,7 @@ private:
   QString path_;
   std::unique_ptr<vv::Project> project_;
   vv::Design design_;
+  vv::Fsm machine_;
   vv::Level level_;
   std::vector<std::string> base_, diags_;
   std::vector<Path> history_;

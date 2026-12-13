@@ -278,7 +278,16 @@ void MainWindow::navigate(Path p) {
 
 void MainWindow::showLevel() {
   const Path& p = history_[at_];
-  level_ = vv::buildLevel(design_, p.back().bind);
+  if (p.back().fsm >= 0) {
+    const vv::Bind& bd = p.back().bind;
+    machine_ = vv::machines(project_->ast.archs[bd.arch], project_->ast.entities[bd.ent])[p.back().fsm];
+    vv::Level parent;
+    parent.ent = bd.ent;
+    parent.arch = bd.arch;
+    level_ = vv::stateLevel(machine_, parent);
+  } else {
+    level_ = vv::buildLevel(design_, p.back().bind);
+  }
   const vv::Entity& e = project_->ast.entities[level_.ent];
   draw();
   crumbs_->setText(crumbs());
@@ -332,19 +341,26 @@ QString genericValue(const vv::Instance& i, const vv::Port& g, std::size_t k) {
 
 namespace {
 
+bool touches(const vv::Arch& arch, const vv::Fsm& m, const vv::Logic& l) {
+  const auto mine = [&](std::string_view n) {
+    return std::any_of(arch.sigs.begin(), arch.sigs.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n) && vv::ci_equal(p.type, m.type); });
+  };
+  return std::any_of(l.reads.begin(), l.reads.end(), mine) || std::any_of(l.writes.begin(), l.writes.end(), mine);
+}
+
+QString transText(const vv::Trans& tr) {
+  return (qs(tr.from) + QStringLiteral(" → ") + qs(tr.to) + (tr.cond.empty() ? QString() : QStringLiteral(" si ") + QString::fromStdString(tr.cond))).toHtmlEscaped() +
+         QStringLiteral("<br>");
+}
+
 QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logic& l) {
   QString t;
   for (const auto& m : vv::machines(arch, ent)) {
-    const auto mine = [&](std::string_view n) {
-      return std::any_of(arch.sigs.begin(), arch.sigs.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n) && vv::ci_equal(p.type, m.type); });
-    };
-    if (std::none_of(l.reads.begin(), l.reads.end(), mine) && std::none_of(l.writes.begin(), l.writes.end(), mine)) continue;
+    if (!touches(arch, m, l)) continue;
     QStringList states;
     for (const auto s : m.states) states << qs(s) + (s == m.init ? QStringLiteral(" (inicial)") : QString());
     t += QStringLiteral("<br><br><b>Máquina de estados</b><br>%1 : %2<br>Estados: %3<br>").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", ")));
-    for (const auto& tr : m.trans)
-      t += (qs(tr.from) + QStringLiteral(" → ") + qs(tr.to) + (tr.cond.empty() ? QString() : QStringLiteral(" si ") + QString::fromStdString(tr.cond))).toHtmlEscaped() +
-           QStringLiteral("<br>");
+    for (const auto& tr : m.trans) t += transText(tr);
   }
   return t;
 }
@@ -359,6 +375,17 @@ void MainWindow::showDetails(int block) {
   const vv::Block& b = level_.blocks[block];
   const auto& ast = project_->ast;
   const std::uint32_t file = ast.archs[level_.arch].file;
+  if (history_[at_].back().fsm >= 0) {
+    const std::string x = b.name().substr(0, b.name().find(' '));
+    QString out;
+    QString in;
+    for (const auto& tr : machine_.trans) {
+      if (vv::ci_equal(tr.from, x)) out += transText(tr);
+      if (vv::ci_equal(tr.to, x)) in += transText(tr);
+    }
+    details_->setText(QStringLiteral("<b>Estado %1</b><br><br><b>Sale</b><br>%2<br><b>Llega</b><br>%3").arg(QString::fromStdString(x).toHtmlEscaped(), out, in));
+    return;
+  }
   showCode({file, b.logic ? b.logic->off : b.inst->off}, true);
   if (b.logic) {
     const vv::Arch& arch = ast.archs[level_.arch];
@@ -421,6 +448,17 @@ QString MainWindow::details() const { return details_->text(); }
 
 void MainWindow::enter(int block) {
   const vv::Block& b = level_.blocks[block];
+  if (b.fsm) {
+    const auto& ast = project_->ast;
+    const vv::Arch& arch = ast.archs[level_.arch];
+    const auto ms = vv::machines(arch, ast.entities[level_.ent]);
+    int k = 0;
+    while (!touches(arch, ms[k], *b.logic)) ++k;
+    Path p = history_[at_];
+    p.push_back({p.back().bind, QString::fromStdString(b.name()) + QStringLiteral(" (FSM)"), block, k});
+    navigate(std::move(p));
+    return;
+  }
   if (!b.enterable()) return;
   std::string_view port;
   if (view_->selectedNet() >= 0)

@@ -339,6 +339,50 @@ private slots:
     QVERIFY(w.details().contains(QStringLiteral("u : m2")));
     v->select(blockNamed("<="));
     QVERIFY(!w.details().contains(QStringLiteral("Máquina")));
+    w.enter(blockNamed("two"));
+    QVERIFY(w.crumbs().endsWith(QStringLiteral(" / two (FSM)")));
+    QCOMPARE(w.level().blocks[0].label, std::string(" : P (inicial)"));
+  }
+  void fsmLevel() {
+    MainWindow w;
+    w.show();
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity det is port (clk, x : in bit; y : out bit); type st is (A, B, C); end;\n"
+                                     "architecture r of det is signal cur : st := A; signal nxt : st; begin\n"
+                                     "comb : process (cur, x) begin case cur is when A => if x = '1' then nxt <= B; end if; when B => nxt <= C; when others => nxt <= A; end case; end process;\n"
+                                     "seq : process (clk) begin if rising_edge(clk) then cur <= nxt; end if; end process;\n"
+                                     "y <= x; end;"}}));
+    DiagramView* v = w.view();
+    const auto blockNamed = [&](const char* n) {
+      const auto& bs = w.level().blocks;
+      return static_cast<int>(std::find_if(bs.begin(), bs.end(), [&](const vv::Block& b) { return b.name() == n; }) - bs.begin());
+    };
+    const QString top = w.crumbs();
+    w.enter(blockNamed("<="));
+    QCOMPARE(w.crumbs(), top);
+    v->select(blockNamed("comb"));
+    QTest::keyClick(v, Qt::Key_Return);
+    QVERIFY(w.crumbs().endsWith(QStringLiteral(" / comb (FSM)")));
+    QCOMPARE(w.level().blocks.size(), std::size_t(4));
+    QCOMPARE(w.level().blocks[0].label, std::string(" : A (inicial)"));
+    QCOMPARE(w.level().nets.size(), std::size_t(3));
+    QCOMPARE(v->geometry().boxes.size(), std::size_t(4));
+    w.enter(1);
+    QVERIFY(w.crumbs().endsWith(QStringLiteral("(FSM)")));
+    v->select(1);
+    QCOMPARE(w.details(), QStringLiteral("<b>Estado B</b><br><br><b>Sale</b><br>B → C<br><br><b>Llega</b><br>A → B si x = '1'<br>"));
+    v->select(3);
+    QCOMPARE(w.details(), QStringLiteral("<b>Estado others</b><br><br><b>Sale</b><br>others → A<br><br><b>Llega</b><br>"));
+    w.back();
+    QCOMPARE(w.crumbs(), top);
+    w.forward();
+    QVERIFY(w.crumbs().endsWith(QStringLiteral("(FSM)")));
+    w.up();
+    QCOMPARE(w.crumbs(), top);
+    w.enter(blockNamed("seq"));
+    QVERIFY(w.crumbs().endsWith(QStringLiteral(" / seq (FSM)")));
+    w.reload();
+    QCOMPARE(w.crumbs(), top);
   }
   void followSignal() {
     MainWindow w;
