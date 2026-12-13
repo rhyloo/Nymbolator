@@ -368,8 +368,12 @@ private slots:
     }
     QCOMPARE(got, std::string(" : B (inicial)|B (inicial):<,siempre>,\n : A|A:<,x = '1'>,siempre>,\n : C|C:<,\n : others|others:<,otro caso>,\n"));
     std::string nets;
-    for (const auto& n : l.nets) nets += s(n.name) + std::to_string(n.ends[0].block) + std::to_string(n.ends[0].pin) + std::to_string(n.ends[1].block) + std::to_string(n.ends[1].pin) + " ";
-    QCOMPARE(nets, std::string("B1100 A1210 C3120 A0110 "));
+    for (const auto& n : l.nets) {
+      nets += s(n.name) + ":";
+      for (const auto& e : n.ends) nets += std::to_string(e.block) + std::to_string(e.pin) + ",";
+      nets += " ";
+    }
+    QCOMPARE(nets, std::string("B:11,00, A:12,01,10, C:31,20, "));
     const vv::TextMetrics tm{[](std::string_view t) { return static_cast<int>(t.size()) * 7; }, 14};
     const vv::Geometry g = vv::layout(l, tm);
     const std::string all = chk::join(chk::overlaps(g)) + chk::join(chk::intoBoxes(g, l)) + chk::join(chk::collinear(g)) + chk::join(chk::junctions(g)) + chk::join(chk::pinsReached(g, l));

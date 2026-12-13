@@ -415,12 +415,20 @@ Level stateLevel(const Fsm& m, const Level& parent) {
     b.pins.push_back({{}, Dir::In, false, {}});
     l.blocks.push_back(std::move(b));
   }
+  std::vector<int> into(names.size(), -1);
   for (const auto& t : m.trans) {
     const int f = find(t.from);
+    const int d = find(t.to);
     auto& pins = l.blocks[f].pins;
     pins.push_back({t.cond.empty() ? always : std::string_view(t.cond), Dir::Out, false, {}});
-    l.nets.push_back({t.to, {{f, static_cast<int>(pins.size()) - 1, AssocKind::Resolved, t.to}, {find(t.to), 0, AssocKind::Resolved, t.to}}});
+    if (into[d] < 0) {
+      into[d] = static_cast<int>(l.nets.size());
+      l.nets.push_back({names[d], {}});
+    }
+    l.nets[into[d]].ends.push_back({f, static_cast<int>(pins.size()) - 1, AssocKind::Resolved, names[d]});
   }
+  for (std::size_t d = 0; d < names.size(); ++d)
+    if (into[d] >= 0) l.nets[into[d]].ends.push_back({static_cast<int>(d), 0, AssocKind::Resolved, names[d]});
   return l;
 }
 

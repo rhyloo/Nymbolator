@@ -366,6 +366,7 @@ private slots:
     QCOMPARE(w.level().blocks.size(), std::size_t(4));
     QCOMPARE(w.level().blocks[0].label, std::string(" : A (inicial)"));
     QCOMPARE(w.level().nets.size(), std::size_t(3));
+    QCOMPARE(w.level().nets[2].ends.size(), std::size_t(2));
     QCOMPARE(v->geometry().boxes.size(), std::size_t(4));
     w.enter(1);
     QVERIFY(w.crumbs().endsWith(QStringLiteral("(FSM)")));
