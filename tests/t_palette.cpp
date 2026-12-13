@@ -45,6 +45,31 @@ private slots:
       }
     }
   }
+  void userThemes() {
+    QTemporaryDir d;
+    const auto put = [&](const char* n, const char* text) {
+      QFile f(d.filePath(QString::fromUtf8(n)));
+      QVERIFY(f.open(QIODevice::WriteOnly));
+      f.write(text);
+    };
+    put("a.ini", "nombre = Mío\nbase = OSCURO\nbus = #FF00FF\nwarn = nope\nxyz = #000000\nhi = #12345\nframe = #+12345\nbit = #GGGGGG\nipText = 1234567\n");
+    put("b.ini", "base = Inexistente\ncanvas = #010203\n");
+    put("c.txt", "nombre = X\n");
+    const auto ts = vv::pal::load(d.path().toStdString());
+    QCOMPARE(ts.size(), std::size_t(2));
+    const auto& dark = vv::pal::builtins()[1];
+    QCOMPARE(ts[0].name, std::string("Mío"));
+    QCOMPARE(ts[0].bus, 0xFF00FFU);
+    QCOMPARE(ts[0].warn, dark.warn);
+    QCOMPARE(ts[0].hi, dark.hi);
+    QCOMPARE(ts[0].frame, dark.frame);
+    QCOMPARE(ts[0].bit, dark.bit);
+    QCOMPARE(ts[0].canvas, dark.canvas);
+    QCOMPARE(ts[1].name, std::string("b"));
+    QCOMPARE(ts[1].canvas, 0x010203U);
+    QCOMPARE(ts[1].frame, vv::pal::builtins()[0].frame);
+    QVERIFY(vv::pal::load(d.filePath(QStringLiteral("nope")).toStdString()).empty());
+  }
   void use() {
     vv::pal::use(vv::pal::builtins()[1]);
     QCOMPARE(vv::pal::current().name, std::string("Oscuro"));

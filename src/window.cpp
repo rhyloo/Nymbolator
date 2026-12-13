@@ -31,7 +31,16 @@
 namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
 
-QString confPath() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/vhdlview/vhdlview.conf"); }
+QString confDir() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/vhdlview"); }
+
+QString confPath() { return confDir() + QStringLiteral("/vhdlview.conf"); }
+
+std::vector<vv::pal::Theme> allThemes() {
+  auto v = vv::pal::builtins();
+  const auto own = vv::pal::load((confDir() + QStringLiteral("/temas")).toStdString());
+  v.insert(v.end(), own.begin(), own.end());
+  return v;
+}
 constexpr int treeWidth = 240;
 constexpr int viewWidth = 1000;
 constexpr int panelWidth = 320;
@@ -40,7 +49,7 @@ constexpr int reloadDelay = 300;
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), theme_(new QComboBox), themes_(vv::pal::builtins()), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), theme_(new QComboBox), themes_(allThemes()), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)) {
   QApplication::setStyle(QStringLiteral("Fusion"));
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {

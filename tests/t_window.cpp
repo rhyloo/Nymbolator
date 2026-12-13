@@ -611,6 +611,21 @@ private slots:
       QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Oscuro"));
       QCOMPARE(vv::pal::current().name, std::string("Oscuro"));
     }
+    const QString own = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/temas");
+    QDir().mkpath(own);
+    QFile f(own + QStringLiteral("/z.ini"));
+    QVERIFY(f.open(QIODevice::WriteOnly));
+    f.write("nombre = Mío\nbase = oscuro\nbus = #FF00FF\n");
+    f.close();
+    {
+      MainWindow w;
+      auto* c = w.findChild<QComboBox*>(QStringLiteral("theme"));
+      QCOMPARE(c->count(), 6);
+      QCOMPARE(c->itemText(5), QStringLiteral("Mío"));
+      Q_EMIT c->activated(5);
+      QCOMPARE(vv::pal::current().bus, 0xFF00FFU);
+    }
+    QDir(own).removeRecursively();
     QSettings(conf, QSettings::IniFormat).setValue(QStringLiteral("tema"), QStringLiteral("Inexistente"));
     {
       MainWindow w;

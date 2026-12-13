@@ -23,6 +23,7 @@ const Theme& current();
 void use(const Theme& t);
 constexpr std::size_t pairCount = 22;
 std::array<Pair, pairCount> pairs(const Theme& t);
+std::vector<Theme> load(const std::string& dir);
 double luminance(std::uint32_t rgb);
 double contrast(std::uint32_t a, std::uint32_t b);
 

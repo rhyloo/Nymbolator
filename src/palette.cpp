@@ -1,4 +1,7 @@
 #include "palette.hpp"
+#include "text.hpp"
+#include <QDir>
+#include <QSettings>
 #include <algorithm>
 #include <cmath>
 
@@ -62,6 +65,45 @@ std::array<Pair, pairCount> pairs(const Theme& t) {
       {t.hi, t.canvas, line},           {t.hi, t.blockFill, line},        {t.blockBorder, t.canvas, line}, {t.ipBorder, t.canvas, line},
       {t.groupBorder, t.canvas, line},  {t.frame, t.canvas, line},
   }};
+}
+
+std::vector<Theme> load(const std::string& dir) {
+  constexpr std::array<std::pair<const char*, std::uint32_t Theme::*>, 18> roles{{{"canvas", &Theme::canvas},
+                                                                               {"frame", &Theme::frame},
+                                                                               {"blockFill", &Theme::blockFill},
+                                                                               {"blockHead", &Theme::blockHead},
+                                                                               {"blockBorder", &Theme::blockBorder},
+                                                                               {"blockText", &Theme::blockText},
+                                                                               {"pinText", &Theme::pinText},
+                                                                               {"ipFill", &Theme::ipFill},
+                                                                               {"ipHead", &Theme::ipHead},
+                                                                               {"ipBorder", &Theme::ipBorder},
+                                                                               {"ipText", &Theme::ipText},
+                                                                               {"groupBorder", &Theme::groupBorder},
+                                                                               {"groupText", &Theme::groupText},
+                                                                               {"bit", &Theme::bit},
+                                                                               {"bus", &Theme::bus},
+                                                                               {"warn", &Theme::warn},
+                                                                               {"hi", &Theme::hi},
+                                                                               {"hiText", &Theme::hiText}}};
+  constexpr qsizetype hexLen = 7;
+  constexpr int hexBase = 16;
+  std::vector<Theme> out;
+  for (const QFileInfo& fi : QDir(QString::fromStdString(dir)).entryInfoList({QStringLiteral("*.ini")}, QDir::Files, QDir::Name)) {
+    const QSettings s(fi.filePath(), QSettings::IniFormat);
+    const std::string base = s.value(QStringLiteral("base")).toString().toStdString();
+    const auto& all = builtins();
+    const auto it = std::find_if(all.begin(), all.end(), [&](const Theme& t) { return ci_equal(t.name, base); });
+    Theme t = it == all.end() ? all.front() : *it;
+    t.name = s.value(QStringLiteral("nombre"), fi.completeBaseName()).toString().toStdString();
+    for (const auto& [key, field] : roles) {
+      const QString v = s.value(QString::fromLatin1(key)).toString();
+      const bool hex = v.size() == hexLen && v.front() == QLatin1Char('#') && std::all_of(v.begin() + 1, v.end(), [](QChar c) { return std::isxdigit(c.toLatin1()) != 0; });
+      if (hex) t.*field = v.mid(1).toUInt(nullptr, hexBase);
+    }
+    out.push_back(std::move(t));
+  }
+  return out;
 }
 
 double luminance(std::uint32_t rgb) { return wr * channel(rgb, rShift) + wg * channel(rgb, gShift) + wb * channel(rgb, 0); }
