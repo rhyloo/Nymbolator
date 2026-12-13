@@ -140,7 +140,6 @@ MainWindow::MainWindow()
   warnings_->hide();
   QToolBar* tb = addToolBar(QStringLiteral("principal"));
   tb->setObjectName(QStringLiteral("principal"));
-  tb->setObjectName(QStringLiteral("principal"));
   struct Act {
     const char* text;
     const char* name;
