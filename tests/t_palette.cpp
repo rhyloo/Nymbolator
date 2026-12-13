@@ -52,7 +52,7 @@ private slots:
       QVERIFY(f.open(QIODevice::WriteOnly));
       f.write(text);
     };
-    put("a.ini", "nombre = Mío\nbase = OSCURO\nbus = #FF00FF\nwarn = nope\nxyz = #000000\nhi = #12345\nframe = #+12345\nbit = #GGGGGG\nipText = 1234567\n");
+    put("a.ini", "nombre = Mío\nbase = OSCURO\nbus = #FF00FF\nwarn = nope\nxyz = #000000\nhi = #12345\nframe = #+12345\nbit = #GGGGGG\nipText = 1234567\ncomment = #0A0B0C\n");
     put("b.ini", "base = Inexistente\ncanvas = #010203\n");
     put("c.txt", "nombre = X\n");
     const auto ts = vv::pal::load(d.path().toStdString());
@@ -65,6 +65,8 @@ private slots:
     QCOMPARE(ts[0].frame, dark.frame);
     QCOMPARE(ts[0].bit, dark.bit);
     QCOMPARE(ts[0].canvas, dark.canvas);
+    QCOMPARE(ts[0].comment, 0x0A0B0CU);
+    QCOMPARE(ts[0].keyword, dark.keyword);
     QCOMPARE(ts[1].name, std::string("b"));
     QCOMPARE(ts[1].canvas, 0x010203U);
     QCOMPARE(ts[1].frame, vv::pal::builtins()[0].frame);

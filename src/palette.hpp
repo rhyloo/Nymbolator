@@ -9,7 +9,7 @@ namespace vv::pal {
 struct Theme {
   std::string name;
   std::uint32_t canvas, frame, blockFill, blockHead, blockBorder, blockText, pinText, ipFill, ipHead, ipBorder, ipText, groupBorder, groupText, bit, bus, warn, hi,
-      hiText;
+      hiText, keyword, comment, literal;
 };
 
 struct Pair {
@@ -21,7 +21,7 @@ struct Pair {
 const std::vector<Theme>& builtins();
 const Theme& current();
 void use(const Theme& t);
-constexpr std::size_t pairCount = 22;
+constexpr std::size_t pairCount = 25;
 std::array<Pair, pairCount> pairs(const Theme& t);
 std::vector<Theme> load(const std::string& dir);
 double luminance(std::uint32_t rgb);
