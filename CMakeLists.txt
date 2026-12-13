@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(vhdlview LANGUAGES CXX)
+project(nymbolator LANGUAGES CXX)
 
 set(VV_FLAVOR cov CACHE STRING "cov | asan | release")
 set_property(CACHE VV_FLAVOR PROPERTY STRINGS cov asan release)
@@ -33,8 +33,8 @@ target_link_libraries(vvcore PUBLIC Qt6::Core)
 add_library(vvui STATIC src/window.cpp src/diagram.cpp)
 target_link_libraries(vvui PUBLIC vvcore Qt6::Widgets)
 
-add_executable(vhdlview src/main.cpp)
-target_link_libraries(vhdlview PRIVATE vvui)
+add_executable(nymbolator src/main.cpp)
+target_link_libraries(nymbolator PRIVATE vvui)
 
 enable_testing()
 set(VV_TEST_ENV "QT_QPA_PLATFORM=offscreen" "LLVM_PROFILE_FILE=${CMAKE_BINARY_DIR}/prof/%p.profraw"
@@ -108,7 +108,7 @@ if(VV_FLAVOR STREQUAL "cov")
 endif()
 
 if(VV_FLAVOR STREQUAL "release")
-  add_test(NAME size COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:vhdlview> -DBASE=${CMAKE_SOURCE_DIR}/tests/budget_baseline.txt
+  add_test(NAME size COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:nymbolator> -DBASE=${CMAKE_SOURCE_DIR}/tests/budget_baseline.txt
            -P ${CMAKE_SOURCE_DIR}/tests/cmake/budgets.cmake)
   add_executable(bench tests/bench.cpp)
   target_link_libraries(bench PRIVATE vvui)

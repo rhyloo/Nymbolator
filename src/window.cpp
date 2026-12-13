@@ -79,7 +79,7 @@ protected:
 MainWindow::MainWindow()
     : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), theme_(new QComboBox), themes_(allThemes()), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)), syntax_(new Syntax(code_->document())) {
   QApplication::setStyle(QStringLiteral("Fusion"));
-  setWindowTitle(QStringLiteral("vhdlview"));
+  setWindowTitle(QStringLiteral("Nymbolator"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
     bold.setBold(true);

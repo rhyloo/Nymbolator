@@ -786,9 +786,10 @@ private slots:
   }
   void start() {
     MainWindow w;
-    w.start({QStringLiteral("vhdlview")});
+    QCOMPARE(w.windowTitle(), QStringLiteral("Nymbolator"));
+    w.start({QStringLiteral("nymbolator")});
     QCOMPARE(w.level().ent, -1);
-    w.start({QStringLiteral("vhdlview"), QStringLiteral(VV_FIXTURE)});
+    w.start({QStringLiteral("nymbolator"), QStringLiteral(VV_FIXTURE)});
     QCOMPARE(w.level().ent, w.design().find("top"));
   }
   void exportAction() {
