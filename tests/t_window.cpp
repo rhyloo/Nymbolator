@@ -795,6 +795,42 @@ private slots:
     w.load(tmpProject(f, {{"a.vhd", "-- x\n\nentity t is port (a : in bit); end;"}}));
     QTRY_COMPARE(line(), 3);
   }
+  void codeColors() {
+    MainWindow w;
+    w.show();
+    auto* c = w.findChild<QPlainTextEdit*>(QStringLiteral("code"));
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "ENTITY t is -- nota \"x\"\nport (a : in bit_vector(16#F# downto 0) := x\"0F\"; \xc3\xb1 b : in bit := '1'); end;"}}));
+    QTRY_VERIFY(!c->toPlainText().isEmpty());
+    const auto color = [&](int line, const char* at) {
+      const QTextBlock b = c->document()->findBlockByNumber(line);
+      const int col = static_cast<int>(b.text().indexOf(QString::fromUtf8(at)));
+      for (const auto& r : b.layout()->formats())
+        if (col >= r.start && col < r.start + r.length) return r.format.foreground().color().rgb() & 0xFFFFFFU;
+      return 0U;
+    };
+    const auto check = [&] {
+      const auto& t = vv::pal::current();
+      QCOMPARE(color(0, "ENTITY"), t.keyword);
+      QCOMPARE(color(0, "is"), t.keyword);
+      QCOMPARE(color(0, "t "), 0U);
+      QCOMPARE(color(0, "-- nota"), t.comment);
+      QCOMPARE(color(0, "\"x\""), t.comment);
+      QCOMPARE(color(1, "16#F#"), t.literal);
+      QCOMPARE(color(1, "x\"0F\""), t.literal);
+      QCOMPARE(color(1, "'1'"), t.literal);
+      QCOMPARE(color(1, "downto"), t.keyword);
+      QCOMPARE(color(1, "bit_vector"), 0U);
+      QCOMPARE(color(1, "b :"), 0U);
+    };
+    check();
+    auto* th = w.findChild<QComboBox*>(QStringLiteral("theme"));
+    th->setCurrentIndex(2);
+    Q_EMIT th->activated(2);
+    check();
+    th->setCurrentIndex(0);
+    Q_EMIT th->activated(0);
+  }
   void hierarchyTree() {
     MainWindow w;
     w.resize(1400, 800);

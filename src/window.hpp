@@ -13,6 +13,7 @@ class QLabel;
 class QLineEdit;
 class QMimeData;
 class QPlainTextEdit;
+class QSyntaxHighlighter;
 class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
@@ -103,6 +104,7 @@ private:
   Where codeAt_{0, 0};
   bool codeMark_ = false;
   QTimer* codeLater_;
+  QSyntaxHighlighter* syntax_;
   int hit_ = -1;
   std::vector<Hit> all_;
   int allAt_ = -1;

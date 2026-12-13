@@ -1,6 +1,8 @@
 #include "window.hpp"
 #include "fsm.hpp"
+#include "lexer.hpp"
 #include "palette.hpp"
+#include "text.hpp"
 #include <algorithm>
 #include <array>
 #include <QApplication>
@@ -17,6 +19,7 @@
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QStatusBar>
+#include <QSyntaxHighlighter>
 #include <QScrollArea>
 #include <QSettings>
 #include <QShortcut>
@@ -46,10 +49,37 @@ constexpr int viewWidth = 1000;
 constexpr int panelWidth = 320;
 constexpr int findWidth = 220;
 constexpr int reloadDelay = 300;
+
+constexpr std::string_view reserved = " abs access after alias all and architecture array assert assume assume_guarantee attribute begin block body buffer bus case component configuration constant context cover default disconnect downto else elsif end entity exit fairness file for force function generate generic group guarded if impure in inertial inout is label library linkage literal loop map mod nand new next nor not null of on open or others out package parameter port postponed procedure process property protected pure range record register reject release rem report restrict restrict_guarantee return rol ror select sequence severity shared signal sla sll sra srl strong subtype then to transport type unaffected units until use variable vmode vprop vunit wait when while with xnor xor ";
+
+class Syntax : public QSyntaxHighlighter {
+public:
+  using QSyntaxHighlighter::QSyntaxHighlighter;
+
+protected:
+  void highlightBlock(const QString& text) override {
+    const QByteArray line = text.toLatin1();
+    const vv::pal::Theme& t = vv::pal::current();
+    const auto paint = [&](qsizetype from, qsizetype n, std::uint32_t rgb) { setFormat(static_cast<int>(from), static_cast<int>(n), QColor::fromRgb(static_cast<QRgb>(rgb))); };
+    std::vector<vv::LexError> errs;
+    auto toks = vv::lex({line.constData(), static_cast<std::size_t>(line.size())}, errs);
+    toks.pop_back();
+    std::size_t after = 0;
+    for (const vv::Token& k : toks) {
+      std::string w(1, ' ');
+      for (const char ch : k.text) w += vv::lower(ch);
+      const bool word = k.kind == vv::Tok::Id && reserved.find(w + ' ') != std::string_view::npos;
+      if (word || (k.kind != vv::Tok::Id && k.kind != vv::Tok::Delim)) paint(k.off, static_cast<qsizetype>(k.text.size()), word ? t.keyword : t.literal);
+      after = k.off + k.text.size();
+    }
+    const qsizetype c = line.indexOf("--", static_cast<qsizetype>(after));
+    if (c >= 0) paint(c, line.size() - c, t.comment);
+  }
+};
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), theme_(new QComboBox), themes_(allThemes()), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), theme_(new QComboBox), themes_(allThemes()), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)), syntax_(new Syntax(code_->document())) {
   QApplication::setStyle(QStringLiteral("Fusion"));
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
@@ -407,6 +437,7 @@ void MainWindow::applyTheme(int i) {
   p.setColor(QPalette::Link, c(t.bus));
   p.setColor(QPalette::HighlightedText, c(t.blockFill));
   QApplication::setPalette(p);
+  syntax_->rehighlight();
   view_->update();
 }
 
