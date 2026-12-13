@@ -39,7 +39,7 @@ target_link_libraries(vhdlview PRIVATE vvui)
 enable_testing()
 set(VV_TEST_ENV "QT_QPA_PLATFORM=offscreen" "LLVM_PROFILE_FILE=${CMAKE_BINARY_DIR}/prof/%p.profraw"
     "ASAN_OPTIONS=detect_leaks=1:abort_on_error=0" "LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/tests/lsan.supp:print_suppressions=0"
-    "UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1")
+    "UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1" "XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/cfg")
 
 function(vv_test name)
   add_executable(${name} ${ARGN})

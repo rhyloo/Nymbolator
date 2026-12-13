@@ -1,6 +1,7 @@
 #pragma once
 #include "diagram.hpp"
 #include "model.hpp"
+#include "palette.hpp"
 #include <QMainWindow>
 #include <QVariant>
 #include <memory>
@@ -55,6 +56,7 @@ private:
   void navigate(Path p);
   void showLevel();
   void draw();
+  void applyTheme(int i);
   void showDetails(int block);
   void showNet(int net);
   void openDialog(bool folder);
@@ -93,6 +95,8 @@ private:
   QLineEdit* find_;
   QAction* export_ = nullptr;
   QAction* wires_ = nullptr;
+  QComboBox* theme_;
+  std::vector<vv::pal::Theme> themes_;
   QFileSystemWatcher* watch_;
   QPlainTextEdit* code_;
   qint64 codeFile_ = -1;

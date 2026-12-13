@@ -3,6 +3,7 @@
 #include "palette.hpp"
 #include <algorithm>
 #include <array>
+#include <QApplication>
 #include <QComboBox>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -17,7 +18,9 @@
 #include <QPlainTextEdit>
 #include <QStatusBar>
 #include <QScrollArea>
+#include <QSettings>
 #include <QShortcut>
+#include <QStandardPaths>
 #include <QSplitter>
 #include <QTextBlock>
 #include <QTimer>
@@ -27,6 +30,8 @@
 
 namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
+
+QString confPath() { return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/vhdlview/vhdlview.conf"); }
 constexpr int treeWidth = 240;
 constexpr int viewWidth = 1000;
 constexpr int panelWidth = 320;
@@ -35,7 +40,8 @@ constexpr int reloadDelay = 300;
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), theme_(new QComboBox), themes_(vv::pal::builtins()), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)) {
+  QApplication::setStyle(QStringLiteral("Fusion"));
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
@@ -129,9 +135,22 @@ MainWindow::MainWindow()
     if (!history_.empty()) draw();
   });
   tb->addSeparator();
+  tb->addWidget(new QLabel(QStringLiteral("Tema: ")));
+  tb->addWidget(theme_);
+  theme_->setObjectName(QStringLiteral("theme"));
+  for (const auto& t : themes_) theme_->addItem(QString::fromStdString(t.name));
+  const int saved = theme_->findText(QSettings(confPath(), QSettings::IniFormat).value(QStringLiteral("tema")).toString());
+  theme_->setCurrentIndex(std::max(saved, 0));
+  applyTheme(theme_->currentIndex());
+  connect(theme_, &QComboBox::activated, this, [this](int i) {
+    applyTheme(i);
+    QSettings(confPath(), QSettings::IniFormat).setValue(QStringLiteral("tema"), theme_->itemText(i));
+  });
+  tb->addSeparator();
   tb->addWidget(new QLabel(QStringLiteral("Top: ")));
   tb->addWidget(tops_);
   tops_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+  tops_->setObjectName(QStringLiteral("tops"));
   connect(tops_, &QComboBox::activated, this, [this](int i) { setTop(tops_->itemData(i).toInt()); });
   tb->addSeparator();
   tb->addWidget(find_);
@@ -361,6 +380,23 @@ void MainWindow::showLevel() {
   diags_ = base_;
   diags_.insert(diags_.end(), level_.diags.begin(), level_.diags.end());
   showDiags();
+}
+
+void MainWindow::applyTheme(int i) {
+  const vv::pal::Theme& t = themes_[i];
+  vv::pal::use(t);
+  const auto c = [](std::uint32_t rgb) { return QColor::fromRgb(static_cast<QRgb>(rgb)); };
+  QPalette p;
+  p.setColor(QPalette::Window, c(t.canvas));
+  p.setColor(QPalette::Base, c(t.blockFill));
+  for (const auto r : {QPalette::AlternateBase, QPalette::Button, QPalette::ToolTipBase}) p.setColor(r, c(t.blockHead));
+  for (const auto r : {QPalette::WindowText, QPalette::Text, QPalette::ButtonText, QPalette::ToolTipText}) p.setColor(r, c(t.blockText));
+  p.setColor(QPalette::PlaceholderText, c(t.pinText));
+  p.setColor(QPalette::Highlight, c(t.bus));
+  p.setColor(QPalette::Link, c(t.bus));
+  p.setColor(QPalette::HighlightedText, c(t.blockFill));
+  QApplication::setPalette(p);
+  view_->update();
 }
 
 void MainWindow::draw() {

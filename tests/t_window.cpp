@@ -1,4 +1,8 @@
 #include "window.hpp"
+#include "palette.hpp"
+#include <QApplication>
+#include <QSettings>
+#include <QStyle>
 #include <QAction>
 #include <QComboBox>
 #include <QTreeWidget>
@@ -11,6 +15,9 @@
 #include <QTextBlock>
 #include <QStatusBar>
 #include <QSignalSpy>
+#include "palette.hpp"
+#include <QSettings>
+#include <QStyle>
 #include <QtTest>
 #include <fstream>
 
@@ -581,6 +588,36 @@ private slots:
     QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
     QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 2 de 2 en todo el diseño: p / uu"));
   }
+  void themes() {
+    const QString conf = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/vhdlview.conf");
+    QFile::remove(conf);
+    {
+      MainWindow w;
+      w.show();
+      auto* c = w.findChild<QComboBox*>(QStringLiteral("theme"));
+      QCOMPARE(c->count(), 5);
+      QCOMPARE(c->currentText(), QStringLiteral("Claro"));
+      w.load(QStringLiteral(VV_FIXTURE));
+      c->setCurrentIndex(1);
+      Q_EMIT c->activated(1);
+      QCOMPARE(vv::pal::current().name, std::string("Oscuro"));
+      QCOMPARE(QApplication::palette().color(QPalette::Window), QColor::fromRgb(0x1E2228));
+      QCOMPARE(QApplication::palette().color(QPalette::Text), QColor::fromRgb(0xE6EDF3));
+      QCOMPARE(w.view()->grab().toImage().pixelColor(2, 2), QColor::fromRgb(0x1E2228));
+      QCOMPARE(QApplication::style()->name(), QStringLiteral("fusion"));
+    }
+    {
+      MainWindow w;
+      QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Oscuro"));
+      QCOMPARE(vv::pal::current().name, std::string("Oscuro"));
+    }
+    QSettings(conf, QSettings::IniFormat).setValue(QStringLiteral("tema"), QStringLiteral("Inexistente"));
+    {
+      MainWindow w;
+      QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Claro"));
+    }
+    QFile::remove(conf);
+  }
   void reload() {
     MainWindow w;
     w.show();
@@ -796,7 +833,7 @@ private slots:
   void topSelector() {
     MainWindow w;
     w.show();
-    auto* combo = w.findChild<QComboBox*>();
+    auto* combo = w.findChild<QComboBox*>(QStringLiteral("tops"));
     QVERIFY(combo && combo->count() == 0);
     w.load(QStringLiteral(VV_FIXTURE));
     QCOMPARE(combo->count(), 11);
