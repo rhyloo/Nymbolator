@@ -113,16 +113,22 @@ MainWindow::MainWindow()
   warnings_->hide();
   QToolBar* tb = addToolBar(QStringLiteral("principal"));
   tb->setObjectName(QStringLiteral("principal"));
-  QAction* folder = tb->addAction(QStringLiteral("Abrir carpeta…"), this, [this] { openDialog(true); });
-  folder->setObjectName(QStringLiteral("openFolder"));
-  folder->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+O")));
-  QAction* file = tb->addAction(QStringLiteral("Abrir fichero…"), this, [this] { openDialog(false); });
-  file->setObjectName(QStringLiteral("openFile"));
-  file->setShortcut(QKeySequence(QStringLiteral("Ctrl+O")));
-  QAction* fit = tb->addAction(QStringLiteral("Ajustar"), view_, &DiagramView::fit);
-  fit->setObjectName(QStringLiteral("fit"));
-  fit->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
-  export_ = tb->addAction(QStringLiteral("Exportar…"), this, [this] {
+  struct Act {
+    const char* text;
+    const char* name;
+    const char* key;
+  };
+  const auto act = [tb](const Act& d) {
+    QAction* a = tb->addAction(QString::fromUtf8(d.text));
+    a->setObjectName(QString::fromLatin1(d.name));
+    a->setShortcut(QKeySequence(QString::fromLatin1(d.key)));
+    return a;
+  };
+  connect(act({.text = "Abrir carpeta…", .name = "openFolder", .key = "Ctrl+Shift+O"}), &QAction::triggered, this, [this] { openDialog(true); });
+  connect(act({.text = "Abrir fichero…", .name = "openFile", .key = "Ctrl+O"}), &QAction::triggered, this, [this] { openDialog(false); });
+  connect(act({.text = "Ajustar", .name = "fit", .key = "Ctrl+0"}), &QAction::triggered, view_, &DiagramView::fit);
+  export_ = act({.text = "Exportar…", .name = "export", .key = "Ctrl+E"});
+  connect(export_, &QAction::triggered, this, [this] {
     auto* d = new QFileDialog(this, QStringLiteral("Exportar"));
     d->setAttribute(Qt::WA_DeleteOnClose);
     d->setAcceptMode(QFileDialog::AcceptSave);
@@ -133,12 +139,8 @@ MainWindow::MainWindow()
     });
     d->open();
   });
-  export_->setObjectName(QStringLiteral("export"));
-  export_->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
   export_->setEnabled(false);
-  wires_ = tb->addAction(QStringLiteral("Cables globales"));
-  wires_->setObjectName(QStringLiteral("wires"));
-  wires_->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
+  wires_ = act({.text = "Cables globales", .name = "wires", .key = "Ctrl+G"});
   wires_->setCheckable(true);
   connect(wires_, &QAction::toggled, this, [this] {
     if (!history_.empty()) draw();
