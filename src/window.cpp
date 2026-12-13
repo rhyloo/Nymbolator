@@ -590,7 +590,7 @@ void MainWindow::applyCode() {
   if (codeMark_) {
     QTextEdit::ExtraSelection x;
     x.cursor = c;
-    x.format.setBackground(QColor::fromRgb(static_cast<QRgb>(vv::pal::blockHead)));
+    x.format.setBackground(QColor::fromRgb(static_cast<QRgb>(vv::pal::current().blockHead)));
     x.format.setProperty(QTextFormat::FullWidthSelection, true);
     sel << x;
   }
