@@ -28,6 +28,31 @@ struct Wire {
   bool operator==(const Wire&) const = default;
 };
 
+enum class LabelKind : std::uint8_t { Instance, Entity, Ip, Pin, Port, Net, Slice, Stub, Group };
+
+struct Label {
+  Rect r;
+  std::string text;
+  LabelKind kind = LabelKind::Pin;
+  int net = -1;
+  bool operator==(const Label&) const = default;
+};
+
+struct Seg {
+  Pt a, b;
+  int net = -1;
+  bool bus = false;
+  bool marked = false;
+  bool cross = false;
+  bool operator==(const Seg&) const = default;
+};
+
+struct Junction {
+  Pt at;
+  int net = -1;
+  bool operator==(const Junction&) const = default;
+};
+
 struct Geometry {
   Rect frame;
   std::vector<Pt> ports;
@@ -36,6 +61,9 @@ struct Geometry {
   std::vector<std::vector<Pt>> pins;
   std::vector<std::vector<Side>> pinSides;
   std::vector<Wire> wires;
+  std::vector<Seg> segs;
+  std::vector<Junction> junctions;
+  std::vector<Label> labels;
   bool operator==(const Geometry&) const = default;
 };
 
