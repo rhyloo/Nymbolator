@@ -1,3 +1,4 @@
+#include "fsm.hpp"
 #include "parser.hpp"
 #include "xci.hpp"
 #include <cstddef>
@@ -8,6 +9,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   vv::Ast ast;
   const std::string_view src(reinterpret_cast<const char*>(data), size);
   vv::parse(src, 0, ast);
+  for (const auto& a : ast.archs) vv::machines(a);
   std::vector<vv::Ip> ips;
   vv::scanXci(src, 0, ips);
   return 0;

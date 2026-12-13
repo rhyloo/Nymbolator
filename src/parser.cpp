@@ -229,6 +229,11 @@ private:
       skipBalanced(Stop::Assign);
       p.type = span(tb, pos_);
       range(p, tb, pos_);
+      if (acceptD(":=")) {
+        const std::size_t db = pos_;
+        skipBalanced();
+        p.def = span(db, pos_);
+      }
     }
     for (const auto n : names) {
       p.name = n;
