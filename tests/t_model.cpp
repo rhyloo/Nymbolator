@@ -99,9 +99,26 @@ private slots:
     QCOMPARE(f.name(d.find("x")), std::string("X"));
     QCOMPARE(d.subtree[d.find("q")], 1);
     QCOMPARE(d.subtree[d.find("p")], 2 + 2);
-    QVERIFY(d.proposed.empty());
+    QCOMPARE(f.names(d.proposed), std::string("X "));
     QCOMPARE(f.names(d.testbenches), std::string("tb "));
-    QCOMPARE(f.name(d.top), std::string("tb"));
+    QCOMPARE(f.name(d.top), std::string("X"));
+  }
+  void benchOnlyDesigns() {
+    const Fx a({{"a.vhd", "entity sum is port (a : in bit); end; architecture r of sum is begin end;\n"
+                          "entity tb1 is end; architecture s of tb1 is begin d : entity work.sum port map (a => open); end;\n"
+                          "entity tb2 is end; architecture s of tb2 is begin d : entity work.sum port map (a => open); end;"}});
+    QCOMPARE(a.name(a.d.top), std::string("sum"));
+    QVERIFY(a.d.tied.empty());
+    QCOMPARE(a.names(a.d.testbenches), std::string("tb1 tb2 "));
+    const Fx b({{"a.vhd", "entity leaf is port (a : in bit); end; architecture r of leaf is begin end;\n"
+                          "entity top is port (a : in bit); end; architecture r of top is begin u : entity work.leaf port map (a); end;\n"
+                          "entity dut is port (a : in bit); end; architecture r of dut is begin u : entity work.leaf port map (a); end;\n"
+                          "entity tb is end; architecture s of tb is begin d : entity work.dut port map (a => open); l : entity work.leaf port map (open); end;"}});
+    QCOMPARE(b.names(b.d.proposed), std::string("top "));
+    QCOMPARE(b.name(b.d.top), std::string("top"));
+    const Fx c({{"a.vhd", "entity tb is end; architecture s of tb is begin end;"}});
+    QVERIFY(c.d.proposed.empty());
+    QCOMPARE(c.name(c.d.top), std::string("tb"));
   }
 
   void classifyActuals() {

@@ -28,18 +28,28 @@ public:
     const auto& as = p_.ast.archs;
     d_.binds.resize(p_.ast.instances);
     std::vector<bool> used(p_.ast.entities.size());
+    std::vector<bool> benched(p_.ast.entities.size());
     for (std::size_t a = 0; a < as.size(); ++a) {
+      const int owner = d_.find(as[a].entity);
+      const bool bench = owner >= 0 && p_.ast.entities[owner].ports.empty();
       for (const Instance* i : instances(static_cast<int>(a))) {
         bind(*i, as[a]);
         const int e = d_.binds[i->id].ent;
-        if (e >= 0) used[e] = true;
+        if (e >= 0) (bench ? benched : used)[e] = true;
       }
     }
     sizes();
+    std::vector<int> duts;
     for (const int e : d_.byName) {
       if (used[e]) continue;
-      (p_.ast.entities[e].ports.empty() ? d_.testbenches : d_.proposed).push_back(e);
+      const bool bench = p_.ast.entities[e].ports.empty();
+      if (!bench && benched[e]) {
+        duts.push_back(e);
+        continue;
+      }
+      (bench ? d_.testbenches : d_.proposed).push_back(e);
     }
+    if (d_.proposed.empty()) d_.proposed = std::move(duts);
     std::stable_sort(d_.proposed.begin(), d_.proposed.end(), [&](int a, int b) { return d_.subtree[a] > d_.subtree[b]; });
     const auto& pool = d_.proposed.empty() ? d_.testbenches : d_.proposed;
     for (const int e : pool)
