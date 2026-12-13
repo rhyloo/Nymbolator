@@ -34,13 +34,16 @@ constexpr int reloadDelay = 300;
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit), codeLater_(new QTimer(this)) {
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
     bold.setBold(true);
     QFontMetrics(bold).horizontalAdvance(windowTitle());
+    code_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
   });
+  codeLater_->setSingleShot(true);
+  connect(codeLater_, &QTimer::timeout, this, &MainWindow::applyCode);
   setAcceptDrops(true);
   auto* split = new QSplitter(this);
   auto* left = new QWidget;
@@ -59,7 +62,6 @@ MainWindow::MainWindow()
   code_->setObjectName(QStringLiteral("code"));
   code_->setReadOnly(true);
   code_->setLineWrapMode(QPlainTextEdit::NoWrap);
-  code_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
   auto* right = new QSplitter(Qt::Vertical);
   right->addWidget(scroll);
   right->addWidget(code_);
@@ -200,6 +202,7 @@ void MainWindow::load(const QString& path, const QStringList& keep) {
   tree_->clear();
   code_->clear();
   codeFile_ = -1;
+  codeLater_->stop();
   history_.clear();
   at_ = 0;
   crumbs_->clear();
@@ -443,16 +446,22 @@ void MainWindow::start(const QStringList& args) {
 }
 
 void MainWindow::showCode(Where at, bool mark) {
-  const vv::SourceFile& f = project_->files[at.file];
-  if (codeFile_ != at.file) {
+  codeAt_ = at;
+  codeMark_ = mark;
+  codeLater_->start();
+}
+
+void MainWindow::applyCode() {
+  const vv::SourceFile& f = project_->files[codeAt_.file];
+  if (codeFile_ != codeAt_.file) {
     code_->setPlainText(qs(f.text));
-    codeFile_ = at.file;
+    codeFile_ = codeAt_.file;
   }
-  QTextCursor c(code_->document()->findBlockByNumber(static_cast<int>(f.lines.line(at.off)) - 1));
+  QTextCursor c(code_->document()->findBlockByNumber(static_cast<int>(f.lines.line(codeAt_.off)) - 1));
   code_->setTextCursor(c);
   code_->centerCursor();
   QList<QTextEdit::ExtraSelection> sel;
-  if (mark) {
+  if (codeMark_) {
     QTextEdit::ExtraSelection x;
     x.cursor = c;
     x.format.setBackground(QColor::fromRgb(static_cast<QRgb>(vv::pal::blockHead)));

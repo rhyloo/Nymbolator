@@ -12,6 +12,7 @@ class QLabel;
 class QLineEdit;
 class QMimeData;
 class QPlainTextEdit;
+class QTimer;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -64,6 +65,7 @@ private:
     std::uint32_t file, off;
   };
   void showCode(Where at, bool mark);
+  void applyCode();
 
   QString path_;
   std::unique_ptr<vv::Project> project_;
@@ -83,5 +85,8 @@ private:
   QFileSystemWatcher* watch_;
   QPlainTextEdit* code_;
   qint64 codeFile_ = -1;
+  Where codeAt_{0, 0};
+  bool codeMark_ = false;
+  QTimer* codeLater_;
   int hit_ = -1;
 };
