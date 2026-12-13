@@ -25,6 +25,7 @@ struct Design {
   std::vector<int> proposed, testbenches, tied;
   int top = -1;
   std::vector<std::string> diags;
+  Env consts;
 
   [[nodiscard]] int find(std::string_view name) const;
   [[nodiscard]] int defaultArch(int ent) const { return archs[ent].empty() ? -1 : archs[ent].back(); }

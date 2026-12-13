@@ -27,6 +27,8 @@ public:
 
   Design run() {
     index();
+    for (const auto& c : p_.ast.consts)
+      if (const auto v = eval(c.def, d_.consts)) d_.consts.emplace_back(c.name, *v);
     const auto& as = p_.ast.archs;
     d_.binds.resize(p_.ast.instances);
     warned_.assign(p_.ast.entities.size(), false);
@@ -204,8 +206,9 @@ Pin pinOf(const Port& p, const Env& env) { return {p.name, p.dir, p.bus, p.bus ?
 
 namespace {
 
-Env genericEnv(const std::vector<Port>& gens, const Instance* inst, const Env& outer) {
-  Env env;
+Env genericEnv(const Env& pkg, const std::vector<Port>& gens, const Instance* inst, const Env& outer) {
+  Env env = pkg;
+  std::size_t n = 0;
   for (std::size_t k = 0; k < gens.size(); ++k) {
     const Port& g = gens[k];
     const Assoc* a = nullptr;
@@ -214,14 +217,14 @@ Env genericEnv(const std::vector<Port>& gens, const Instance* inst, const Env& o
       if (as.formal.empty() ? j == k : ci_equal(as.formal, g.name)) a = &as;
     }
     const auto v = a ? eval(a->actual, outer) : eval(g.def, env);
-    if (v) env.emplace_back(g.name, *v);
+    if (v) env.emplace(env.begin() + static_cast<std::ptrdiff_t>(n++), g.name, *v);
   }
   return env;
 }
 
 }
 
-Bind Design::root(int ent) const { return {ent, defaultArch(ent), nullptr, nullptr, genericEnv(p->ast.entities[ent].generics, nullptr, {})}; }
+Bind Design::root(int ent) const { return {ent, defaultArch(ent), nullptr, nullptr, genericEnv(consts, p->ast.entities[ent].generics, nullptr, {})}; }
 
 AssocKind classify(std::string_view a, const std::vector<std::string_view>& visible, std::string_view& net) {
   if (ci_equal(a, "open")) return AssocKind::Open;
@@ -250,6 +253,8 @@ public:
     }
     if (arch < 0) return;
     const Arch& a = p_.ast.archs[arch];
+    for (const auto& c : a.consts)
+      if (const auto v = eval(c.def, env_)) env_.emplace(env_.begin(), c.name, *v);
     sigs_ = &a.sigs;
     for (const auto& sg : a.sigs) visible_.push_back(sg.name);
     stableSort(visible_, ci_less);
@@ -300,7 +305,7 @@ private:
     const auto& es = p_.ast.entities;
     const std::vector<Port>* ports = b.bind.ent >= 0 ? &es[b.bind.ent].ports : b.bind.comp ? &b.bind.comp->ports : nullptr;
     const std::vector<Port> none;
-    b.bind.env = genericEnv(b.bind.ent >= 0 ? es[b.bind.ent].generics : b.bind.comp ? b.bind.comp->generics : none, &i, env_);
+    b.bind.env = genericEnv(d_.consts, b.bind.ent >= 0 ? es[b.bind.ent].generics : b.bind.comp ? b.bind.comp->generics : none, &i, env_);
     b.kind = b.bind.ent >= 0 ? BlockKind::Inst : BlockKind::BlackBox;
     b.label = std::string(i.label) + " : " + std::string(b.bind.ent >= 0 ? es[b.bind.ent].name : i.target);
     if (ports) {

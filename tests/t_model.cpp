@@ -193,7 +193,7 @@ private slots:
     QVERIFY(y != a.blocks.end());
     QCOMPARE(std::string(y->pins[0].name), std::string("r"));
     QVERIFY(y->pins[0].bus);
-    QCOMPARE(y->pins[0].width, std::string("[W-1:0]"));
+    QCOMPARE(y->pins[0].width, std::string("[15:0]"));
   }
   void fixtureLogic() {
     const vv::Project p = vv::loadProject(VV_FIXTURE);
@@ -410,6 +410,26 @@ private slots:
     QCOMPARE(sig, std::string("[8:1]"));
     const vv::Level root = vv::buildLevel(x.d, x.d.root(x.d.find("leaf")));
     QCOMPARE(root.ports[0].width + root.ports[1].width, std::string("[3:0][7:0]"));
+  }
+  void constants() {
+    const Fx x({{"a.vhd", "package p is constant K : natural := 5; constant K2 : natural := K+1; constant BAD : natural := f(1); end;\n"
+                          "package q is constant K : natural := 99; end;\n"
+                          "entity leaf is generic (N : natural := K); port (d : in bit_vector(N-1 downto 0); e : in bit_vector(K2 downto 0)); end;\n"
+                          "entity top is end; architecture r of top is\n"
+                          "constant K : natural := 2; constant BAD2 : natural := BAD;\n"
+                          "signal s, o : bit_vector(K downto 0); begin o <= s;\n"
+                          "u : entity work.leaf port map (d => s);\n"
+                          "v : entity work.leaf generic map (N => K) port map (d => s); end;"}});
+    const vv::Level l = vv::buildLevel(x.d, x.d.root(x.d.find("top")));
+    std::string got;
+    for (const auto& b : l.blocks) {
+      got += b.name() + ":";
+      for (const auto& p : b.pins) got += p.width + " ";
+      got += "\n";
+    }
+    QCOMPARE(got, std::string("u:[4:0] [6:0] \nv:[1:0] [6:0] \n<=:[2:0] \n"));
+    const vv::Level root = vv::buildLevel(x.d, x.d.root(x.d.find("leaf")));
+    QCOMPARE(root.ports[0].width + root.ports[1].width, std::string("[4:0][6:0]"));
   }
   void empty() {
     const Fx f({{"n.txt", "x"}});
