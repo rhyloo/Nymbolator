@@ -8,6 +8,7 @@
 #include <QLineEdit>
 #include <QMimeData>
 #include <QStatusBar>
+#include <QSignalSpy>
 #include <QtTest>
 #include <fstream>
 
@@ -413,6 +414,32 @@ private slots:
     w.reload();
     QVERIFY(w.findChild<QInputDialog*>() == nullptr);
     QCOMPARE(w.level().ent, w.design().find("b"));
+  }
+  void watch() {
+    MainWindow w;
+    QSignalSpy spy(&w, &MainWindow::loaded);
+    QTemporaryDir d;
+    const char* one = "entity a is port (x : in bit); end; architecture r of a is begin end;";
+    const char* two = "entity a is port (x, y : in bit); end; architecture r of a is begin end;";
+    w.load(tmpProject(d, {{"a.vhd", one}}));
+    QCOMPARE(spy.count(), 1);
+    tmpProject(d, {{"a.vhd", two}});
+    QTRY_COMPARE(w.level().ports.size(), std::size_t(2));
+    QCOMPARE(spy.count(), 2);
+    tmpProject(d, {{"b.vhd", "entity b is end;"}});
+    QTRY_VERIFY(w.design().find("b") >= 0);
+    QCOMPARE(spy.count(), 3);
+    tmpProject(d, {{"a.vhd", one}, {"b.vhd", "entity b is port (q : in bit); end;"}});
+    QTRY_COMPARE(spy.count(), 4);
+    QTest::qWait(600);
+    QCOMPARE(spy.count(), 4);
+    QCOMPARE(w.level().ports.size(), std::size_t(1));
+    QTemporaryDir f;
+    tmpProject(f, {{"c.vhd", one}});
+    w.load(f.filePath(QStringLiteral("c.vhd")));
+    QCOMPARE(w.level().ports.size(), std::size_t(1));
+    tmpProject(f, {{"c.vhd", two}});
+    QTRY_COMPARE(w.level().ports.size(), std::size_t(2));
   }
   void hierarchyTree() {
     MainWindow w;

@@ -2,9 +2,11 @@
 #include <algorithm>
 #include <array>
 #include <QComboBox>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
@@ -24,10 +26,11 @@ constexpr int treeWidth = 240;
 constexpr int viewWidth = 1000;
 constexpr int panelWidth = 320;
 constexpr int findWidth = 220;
+constexpr int reloadDelay = 300;
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), watch_(new QFileSystemWatcher(this)) {
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
@@ -71,6 +74,12 @@ MainWindow::MainWindow()
   connect(new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Right), this), &QShortcut::activated, this, &MainWindow::forward);
   connect(new QShortcut(QKeySequence(Qt::Key_Backspace), this), &QShortcut::activated, this, &MainWindow::up);
   connect(new QShortcut(QKeySequence::Refresh, this), &QShortcut::activated, this, &MainWindow::reload);
+  auto* later = new QTimer(this);
+  later->setSingleShot(true);
+  later->setInterval(reloadDelay);
+  connect(later, &QTimer::timeout, this, &MainWindow::reload);
+  connect(watch_, &QFileSystemWatcher::fileChanged, later, qOverload<>(&QTimer::start));
+  connect(watch_, &QFileSystemWatcher::directoryChanged, later, qOverload<>(&QTimer::start));
   statusBar()->addPermanentWidget(warnings_);
   warnings_->hide();
   QToolBar* tb = addToolBar(QStringLiteral("principal"));
@@ -174,6 +183,14 @@ void MainWindow::load(const QString& path, const QStringList& keep) {
   base_.insert(base_.end(), design_.diags.begin(), design_.diags.end());
   diags_ = base_;
   showDiags();
+  const QStringList old = watch_->files() + watch_->directories();
+  if (!old.isEmpty()) watch_->removePaths(old);
+  const QFileInfo root(path);
+  const QDir base = root.isDir() ? QDir(path) : root.dir();
+  QStringList paths = root.isDir() ? QStringList{path} : QStringList{};
+  for (const vv::SourceFile& f : project_->files) paths << base.filePath(qs(f.path));
+  watch_->addPaths(paths);
+  Q_EMIT loaded();
   tops_->clear();
   for (const int e : design_.proposed) tops_->addItem(qs(project_->ast.entities[e].name), e);
   if (!design_.proposed.empty() && !design_.testbenches.empty()) tops_->insertSeparator(tops_->count());

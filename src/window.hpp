@@ -6,6 +6,7 @@
 #include <memory>
 
 class QComboBox;
+class QFileSystemWatcher;
 class QLabel;
 class QLineEdit;
 class QMimeData;
@@ -30,6 +31,9 @@ public:
   [[nodiscard]] QString crumbs() const;
   [[nodiscard]] QString details() const;
   [[nodiscard]] QTreeWidget* tree() const { return tree_; }
+
+Q_SIGNALS:
+  void loaded();
 
 protected:
   void mousePressEvent(QMouseEvent* e) override;
@@ -68,5 +72,6 @@ private:
   QComboBox* tops_;
   QTreeWidget* tree_;
   QLineEdit* find_;
+  QFileSystemWatcher* watch_;
   int hit_ = -1;
 };
