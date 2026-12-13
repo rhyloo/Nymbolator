@@ -1,23 +1,74 @@
 #include "layout.hpp"
 #include <algorithm>
+#include <climits>
+#include <cstdlib>
+#include <map>
+#include <span>
 
 namespace vv {
 
 Side sideOf(Dir d) { return d == Dir::In || d == Dir::Unknown ? Side::Left : Side::Right; }
 
+Side portSide(Dir d) { return d == Dir::In ? Side::Left : d == Dir::Inout ? Side::Bottom : Side::Right; }
+
+std::string pinText(const Pin& p) { return p.width.empty() ? std::string(p.name) : std::string(p.name) + " " + p.width; }
+
 namespace {
 
+using geo::gap;
+using geo::lineGap;
+using geo::marker;
+using geo::pad;
+
+constexpr int grid = 8;
+constexpr int halfGrid = grid / 2;
+constexpr int pinAir = 6;
+constexpr int trackAir = 4;
+constexpr int stubLen = 16;
+constexpr int jogFirst = 2;
+constexpr int midGap = 16;
+constexpr int minBox = 60;
+constexpr int frameMargin = 20;
+constexpr int sweeps = 4;
+constexpr std::string_view sep = " : ";
+constexpr std::string_view ipMark = "IP";
+
+int roundTo(int v, int residue) { return v + ((residue - v) % grid + grid) % grid; }
+
+int jogY(int j) { return j == 0 ? 0 : jogFirst + grid * (j - 1); }
+
+std::string instOf(const Block& k) { return k.label.substr(0, k.label.find(sep)); }
+
+std::string entOf(const Block& k) { return k.label.substr(k.label.find(sep) + sep.size()); }
+
 bool drives(const Level& l, const End& e) {
-  if (e.block < 0) return l.ports[e.pin].dir == Dir::In;
   const Dir d = l.blocks[e.block].pins[e.pin].dir;
   return d == Dir::Out || d == Dir::Buffer;
 }
 
 bool reads(const Level& l, const End& e) { return l.blocks[e.block].pins[e.pin].dir == Dir::In; }
 
+struct Elem {
+  int unit = -1;
+  int net = -1;
+};
+
+struct Tree {
+  bool on = false;
+  bool bus = false;
+  int lo = INT_MAX;
+  int hi = -1;
+  int band = -1;
+  int bandY = 0;
+  std::vector<int> dummyY;
+  std::vector<int> spanLo, spanHi, x;
+};
+
 class Layout {
 public:
-  Layout(const Level& l, const std::function<int(std::string_view)>& tw) : l_(l), tw_(tw) {}
+  Layout(const Level& l, const TextMetrics& tm)
+      : l_(l), tm_(tm), fh_(tm.height), pitch_(roundTo(tm.height + pinAir, 0)), track_(tm.height / 2 + trackAir), header_(tm.height + 2 * gap),
+        ext_(tm.height + lineGap) {}
 
   Geometry run() {
     const std::size_t n = l_.blocks.size();
@@ -25,57 +76,77 @@ public:
     g_.pins.resize(n);
     g_.pinSides.resize(n);
     unitOf_.resize(n);
+    depth_.resize(n);
+    pinNets_.resize(n);
     for (std::size_t b = 0; b < n; ++b) {
       const int p = l_.blocks[b].parent;
       unitOf_[b] = p < 0 ? static_cast<int>(b) : unitOf_[p];
+      depth_[b] = p < 0 ? 0 : depth_[p] + 1;
+      pinNets_[b].resize(l_.blocks[b].pins.size());
       if (p < 0) units_.push_back(static_cast<int>(b));
     }
     for (std::size_t b = n; b-- > 0;) size(static_cast<int>(b));
     edges();
     layers();
+    nets();
     order();
-    channels();
+    columns();
+    margins();
     place();
+    spans();
+    bottom();
     wires();
+    stubs();
+    junctions();
+    labels();
+    netLabels();
     return std::move(g_);
   }
 
 private:
-  [[nodiscard]] int maxText(const std::vector<Pin>& pins, Side s) const {
-    int w = 0;
-    for (const auto& p : pins)
-      if (sideOf(p.dir) == s) w = std::max(w, tw_(p.name));
-    return w;
+  [[nodiscard]] int tw(std::string_view s) const { return tm_.width(s); }
+  [[nodiscard]] const Pin& pin(const End& e) const { return l_.blocks[e.block].pins[e.pin]; }
+  [[nodiscard]] int ext(int b) const { return l_.blocks[b].kind == BlockKind::Group ? 0 : ext_; }
+  [[nodiscard]] static int par(int col) { return (col % 2) * halfGrid; }
+  [[nodiscard]] std::span<const int> netsOf(const Elem& e) const {
+    return e.unit >= 0 ? std::span<const int>(unitNets_[e.unit]) : std::span<const int>(&e.net, 1);
   }
 
   void size(int b) {
     const Block& k = l_.blocks[b];
     Rect& r = g_.boxes[b];
-    r.w = std::max(geo::minBox, tw_(k.label) + 2 * geo::pad + (k.bind.ip ? tw_("IP") + geo::pad : 0));
     if (k.kind == BlockKind::Group) {
-      int h = geo::header;
+      int w = tw(k.label) + 2 * pad;
+      int h = header_;
       for (std::size_t c = 0; c < l_.blocks.size(); ++c) {
         if (l_.blocks[c].parent != b) continue;
-        r.w = std::max(r.w, g_.boxes[c].w + 2 * geo::pad);
-        h += g_.boxes[c].h + geo::pad;
+        w = std::max(w, g_.boxes[c].w + 2 * pad);
+        h += ext(static_cast<int>(c)) + g_.boxes[c].h + pad + grid;
       }
-      r.h = h + geo::pad;
+      r.w = w;
+      r.h = h + pad;
       return;
     }
-    const auto left = std::count_if(k.pins.begin(), k.pins.end(), [](const Pin& p) { return sideOf(p.dir) == Side::Left; });
-    const auto rows = std::max<long>({left, static_cast<long>(k.pins.size()) - left, 1});
-    r.w = std::max(r.w, maxText(k.pins, Side::Left) + maxText(k.pins, Side::Right) + 3 * geo::pad);
-    r.h = geo::header + static_cast<int>(rows) * geo::pitch + geo::pad;
+    int left = 0;
+    int right = 0;
+    int nl = 0;
+    int nr = 0;
+    for (const auto& p : k.pins) {
+      const bool l = sideOf(p.dir) == Side::Left;
+      (l ? left : right) = std::max(l ? left : right, tw(pinText(p)));
+      ++(l ? nl : nr);
+    }
+    const int ip = k.bind.ip ? tw(ipMark) + pad : 0;
+    r.w = std::max({minBox, tw(entOf(k)) + 2 * pad + ip, tw(instOf(k)), left + right + 2 * (marker + gap) + midGap});
+    r.h = header_ + std::max({nl, nr, 1}) * pitch_;
   }
 
   void edges() {
-    adj_.resize(l_.blocks.size());
     succ_.resize(l_.blocks.size());
     for (const auto& net : l_.nets) {
       for (const auto& a : net.ends) {
         for (const auto& b : net.ends) {
           if (a.block < 0 || b.block < 0 || unitOf_[a.block] == unitOf_[b.block]) continue;
-          adj_[unitOf_[a.block]].push_back(unitOf_[b.block]);
           if (drives(l_, a) && reads(l_, b)) succ_[unitOf_[a.block]].push_back(unitOf_[b.block]);
         }
       }
@@ -100,201 +171,469 @@ private:
     layer_.assign(l_.blocks.size(), 0);
     for (auto it = post.rbegin(); it != post.rend(); ++it)
       for (const int v : succ_[*it]) layer_[v] = std::max(layer_[v], layer_[*it] + 1);
-    for (const int u : units_) nLayers_ = std::max(nLayers_, layer_[u] + 1);
-    rows_.resize(nLayers_);
-    for (const int u : units_) rows_[layer_[u]].push_back(u);
+    for (const int u : units_) nL_ = std::max(nL_, layer_[u] + 1);
+    rows_.resize(nL_);
+    for (const int u : units_) rows_[layer_[u]].push_back({u, -1});
   }
 
-  void sweep(int l, int ref) {
-    std::vector<int> pos(l_.blocks.size(), -1);
-    for (std::size_t i = 0; i < rows_[ref].size(); ++i) pos[rows_[ref][i]] = static_cast<int>(i);
-    std::vector<std::pair<double, int>> keys;
-    for (std::size_t i = 0; i < rows_[l].size(); ++i) {
-      const int u = rows_[l][i];
-      double sum = 0;
-      int cnt = 0;
-      for (const int v : adj_[u]) {
-        if (pos[v] < 0) continue;
-        sum += pos[v];
-        ++cnt;
+  [[nodiscard]] int chan(const End& e) const {
+    if (e.block < 0) {
+      const Side s = portSide(l_.ports[e.pin].dir);
+      return s == Side::Left ? 0 : s == Side::Right ? nL_ : -1;
+    }
+    return layer_[unitOf_[e.block]] + static_cast<int>(sideOf(pin(e).dir) == Side::Right);
+  }
+
+  [[nodiscard]] bool dup(const Net& net, std::size_t k) const {
+    const End& e = net.ends[k];
+    for (std::size_t i = 0; i < k; ++i)
+      if (net.ends[i].block == e.block && net.ends[i].pin == e.pin) return true;
+    return false;
+  }
+
+  [[nodiscard]] int jog(int ni, const End& e) const {
+    const auto& v = pinNets_[e.block][e.pin];
+    return static_cast<int>(std::find(v.begin(), v.end(), ni) - v.begin());
+  }
+
+  void nets() {
+    trees_.resize(l_.nets.size());
+    unitNets_.resize(l_.blocks.size());
+    for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      const Net& net = l_.nets[ni];
+      Tree& t = trees_[ni];
+      t.on = !net.name.empty() && net.ends.size() >= 2;
+      for (const auto& e : net.ends) {
+        if (e.block < 0) {
+          t.bus = t.bus || l_.ports[e.pin].bus;
+          if (chan(e) < 0) t.band = e.pin;
+          continue;
+        }
+        auto& pn = pinNets_[e.block][e.pin];
+        if (pn.empty() || pn.back() != static_cast<int>(ni)) pn.push_back(static_cast<int>(ni));
+        t.bus = t.bus || pin(e).bus || e.kind == AssocKind::Partial;
+        if (!t.on) continue;
+        auto& un = unitNets_[unitOf_[e.block]];
+        if (un.empty() || un.back() != static_cast<int>(ni)) un.push_back(static_cast<int>(ni));
       }
-      keys.emplace_back(cnt > 0 ? sum / cnt : static_cast<double>(i), u);
+      if (!t.on) continue;
+      for (const auto& e : net.ends) {
+        const int c = chan(e);
+        if (c < 0) continue;
+        t.lo = std::min(t.lo, c);
+        t.hi = std::max(t.hi, c);
+      }
+      for (int L = t.lo; L < t.hi; ++L) rows_[L].push_back({-1, static_cast<int>(ni)});
+      t.dummyY.resize(static_cast<std::size_t>(t.hi - t.lo));
+      const auto nc = static_cast<std::size_t>(t.hi - t.lo) + 1;
+      t.spanLo.assign(nc, INT_MAX);
+      t.spanHi.assign(nc, INT_MIN);
+      t.x.resize(nc);
+    }
+  }
+
+  void sweep(int L, int R) {
+    std::vector<double> sum(l_.nets.size());
+    std::vector<int> cnt(l_.nets.size());
+    for (std::size_t i = 0; i < rows_[R].size(); ++i) {
+      for (const int ni : netsOf(rows_[R][i])) {
+        sum[ni] += static_cast<double>(i);
+        ++cnt[ni];
+      }
+    }
+    std::vector<std::pair<double, std::size_t>> keys;
+    for (std::size_t i = 0; i < rows_[L].size(); ++i) {
+      double s = 0;
+      int c = 0;
+      for (const int ni : netsOf(rows_[L][i])) {
+        s += sum[ni];
+        c += cnt[ni];
+      }
+      keys.emplace_back(c > 0 ? s / c : static_cast<double>(i), i);
     }
     std::stable_sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    for (std::size_t i = 0; i < keys.size(); ++i) rows_[l][i] = keys[i].second;
+    std::vector<Elem> row;
+    row.reserve(keys.size());
+    for (const auto& k : keys) row.push_back(rows_[L][k.second]);
+    rows_[L] = std::move(row);
   }
 
   void order() {
-    for (int it = 0; it < 4; ++it) {
-      for (int l = 1; l < nLayers_; ++l) sweep(l, l - 1);
-      for (int l = nLayers_ - 2; l >= 0; --l) sweep(l, l + 1);
+    for (int it = 0; it < sweeps; ++it) {
+      for (int L = 1; L < nL_; ++L) sweep(L, L - 1);
+      for (int L = nL_ - 2; L >= 0; --L) sweep(L, L + 1);
     }
   }
 
-  [[nodiscard]] Side sideAt(const End& e) const {
-    if (e.block >= 0) return sideOf(l_.blocks[e.block].pins[e.pin].dir);
-    const Dir d = l_.ports[e.pin].dir;
-    return d == Dir::In ? Side::Left : d == Dir::Inout ? Side::Bottom : Side::Right;
+  void columns() {
+    colW_.assign(static_cast<std::size_t>(nL_), 0);
+    for (const int u : units_) colW_[layer_[u]] = std::max(colW_[layer_[u]], g_.boxes[u].w);
   }
 
-  [[nodiscard]] int channelOf(const End& e) const {
-    const Side s = sideAt(e);
-    if (e.block < 0) return s == Side::Left ? 0 : s == Side::Right ? nLayers_ : -1;
-    return layer_[unitOf_[e.block]] + static_cast<int>(s == Side::Right);
+  [[nodiscard]] std::string stubText(const End& e) const { return e.kind == AssocKind::Partial ? slice(e.text) : std::string(e.text); }
+
+  [[nodiscard]] int reach(std::size_t ni, const End& e) const {
+    if (!trees_[ni].on) return stubLen + gap + (e.kind == AssocKind::Open ? marker : 0) + tw(stubText(e));
+    return e.kind == AssocKind::Partial ? marker + gap + tw(slice(e.text)) : 0;
   }
 
-  [[nodiscard]] static bool isStub(const Net& net) { return net.name.empty() || net.ends.size() < 2; }
-
-  [[nodiscard]] std::size_t source(const Net& net) const {
-    const auto it = std::find_if(net.ends.begin(), net.ends.end(), [&](const End& e) { return drives(l_, e); });
-    return it != net.ends.end() ? static_cast<std::size_t>(it - net.ends.begin()) : 0;
-  }
-
-  void channels() {
-    tracks_.resize(static_cast<std::size_t>(nLayers_) + 1);
+  void margins() {
+    const auto nc = static_cast<std::size_t>(nL_) + 1;
+    mL_.assign(nc, 2 * gap);
+    mR_.assign(nc, 2 * gap);
+    tracks_.assign(nc, 0);
+    for (const auto& t : trees_)
+      for (int c = t.lo; c <= t.hi; ++c) ++tracks_[c];
     for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
       const Net& net = l_.nets[ni];
-      if (isStub(net)) continue;
-      const std::size_t s = source(net);
       for (std::size_t k = 0; k < net.ends.size(); ++k) {
-        const int c = channelOf(net.ends[k]);
-        if (k == s || c < 0) continue;
-        auto& t = tracks_[c];
-        if (std::find(t.begin(), t.end(), ni) == t.end()) t.push_back(ni);
+        const End& e = net.ends[k];
+        if (e.block < 0 || dup(net, k)) continue;
+        const int L = layer_[unitOf_[e.block]];
+        const int inset = depth_[e.block] * pad;
+        if (sideOf(pin(e).dir) == Side::Left) {
+          mR_[L] = std::max(mR_[L], reach(ni, e) - inset);
+        } else {
+          mL_[L + 1] = std::max(mL_[L + 1], reach(ni, e) - (colW_[L] - inset - g_.boxes[e.block].w));
+        }
       }
+    }
+    for (const auto& p : l_.ports) {
+      const Side s = portSide(p.dir);
+      const int w = marker + 2 * gap + tw(pinText(p));
+      if (s == Side::Left) mL_[0] = std::max(mL_[0], w);
+      if (s == Side::Right) mR_[nL_] = std::max(mR_[nL_], w);
     }
   }
 
-  void stack(int b, int x, int y) {
+  [[nodiscard]] int chanW(int c) const { return mL_[c] + (tracks_[c] + 1) * track_ + mR_[c]; }
+
+  void stack(int b, Pt at, int residue) {
+    const int x = at.x;
     Rect& r = g_.boxes[b];
     r.x = x;
-    r.y = y;
-    const Block& k = l_.blocks[b];
-    int cy = y + geo::header;
+    r.y = roundTo(at.y + header_ + pitch_ / 2, residue) - header_ - pitch_ / 2;
+    int cy = r.y + header_;
     for (std::size_t c = 0; c < l_.blocks.size(); ++c) {
       if (l_.blocks[c].parent != b) continue;
-      stack(static_cast<int>(c), x + geo::pad, cy);
-      cy += g_.boxes[c].h + geo::pad;
+      stack(static_cast<int>(c), {x + pad, cy + ext(static_cast<int>(c))}, residue);
+      cy = g_.boxes[c].y + g_.boxes[c].h + pad;
     }
     int rowL = 0;
     int rowR = 0;
-    for (const auto& p : k.pins) {
+    for (const auto& p : l_.blocks[b].pins) {
       const Side s = sideOf(p.dir);
       int& row = s == Side::Left ? rowL : rowR;
-      g_.pins[b].push_back({s == Side::Left ? x : x + r.w, y + geo::header + row * geo::pitch + geo::pitch / 2});
+      g_.pins[b].push_back({s == Side::Left ? x : x + r.w, r.y + header_ + row * pitch_ + pitch_ / 2});
       g_.pinSides[b].push_back(s);
       ++row;
     }
   }
 
   void place() {
-    const auto& ps = l_.ports;
-    const int portPitch = 2 * geo::pitch;
+    g_.frame.x = frameMargin;
+    g_.frame.y = frameMargin;
+    g_.title = fh_ + 2 * gap;
+    int x = g_.frame.x;
+    chanX_.resize(static_cast<std::size_t>(nL_) + 1);
+    colX_.resize(static_cast<std::size_t>(nL_));
+    for (int c = 0; c < nL_; ++c) {
+      chanX_[c] = x;
+      colX_[c] = x + chanW(c);
+      x = colX_[c] + colW_[c];
+    }
+    chanX_[nL_] = x;
+    right_ = x + chanW(nL_);
+    const int top = g_.frame.y + g_.title + pad;
     int nIn = 0;
     int nOut = 0;
-    int nBot = 0;
-    for (std::size_t i = 0; i < ps.size(); ++i) {
-      const Side s = sideAt({-1, static_cast<int>(i), AssocKind::Resolved, {}});
-      nIn += static_cast<int>(s == Side::Left);
-      nOut += static_cast<int>(s == Side::Right);
-      nBot += static_cast<int>(s == Side::Bottom);
+    for (const auto& p : l_.ports) {
+      nIn += static_cast<int>(portSide(p.dir) == Side::Left);
+      nOut += static_cast<int>(portSide(p.dir) == Side::Right);
     }
     std::vector<int> heights(rows_.size());
-    int maxH = std::max(nIn, nOut) * portPitch;
-    for (std::size_t l = 0; l < rows_.size(); ++l) {
-      for (const int u : rows_[l]) heights[l] += g_.boxes[u].h + geo::gapY;
-      maxH = std::max(maxH, heights[l]);
+    int maxH = (std::max(nIn, nOut) + 1) * pitch_;
+    for (std::size_t L = 0; L < rows_.size(); ++L) {
+      for (const auto& e : rows_[L]) heights[L] += (e.unit >= 0 ? ext(e.unit) + g_.boxes[e.unit].h + grid : track_) + pad;
+      maxH = std::max(maxH, heights[L]);
     }
-    const auto chanW = [&](int c) { return geo::channel + geo::track * static_cast<int>(tracks_[c].size()); };
-    const int top = geo::margin + geo::header + geo::gapY;
-    int x = geo::margin + geo::pad + maxText(ps, Side::Left);
-    chanX_.resize(tracks_.size());
-    for (int l = 0; l < nLayers_; ++l) {
-      chanX_[l] = x;
-      x += chanW(l);
-      int w = 0;
-      int y = top + (maxH - heights[l]) / 2;
-      for (const int u : rows_[l]) {
-        stack(u, x, y);
-        y += g_.boxes[u].h + geo::gapY;
-        w = std::max(w, g_.boxes[u].w);
+    for (int L = 0; L < nL_; ++L) {
+      int cy = top + (maxH - heights[L]) / 2;
+      for (const auto& e : rows_[L]) {
+        if (e.unit >= 0) {
+          stack(e.unit, {colX_[L], cy + ext(e.unit)}, par(L));
+          cy = g_.boxes[e.unit].y + g_.boxes[e.unit].h + pad;
+          continue;
+        }
+        Tree& t = trees_[e.net];
+        t.dummyY[L - t.lo] = roundTo(cy, 1 + 2 * (L % 2));
+        cy += track_ + pad;
       }
-      x += w;
     }
-    chanX_[nLayers_] = x;
-    x += chanW(nLayers_) + maxText(ps, Side::Right) + geo::pad;
-    const int frameH = geo::header + geo::gapY + maxH + (nBot > 0 ? portPitch : 0);
-    g_.frame = {geo::margin, geo::margin, std::max(x, geo::margin + nBot * geo::bottomPitch) - geo::margin + geo::pad, frameH};
+    bottom_ = top + maxH;
+    const int yIn = roundTo(top + pitch_ / 2, halfGrid);
+    const int yOut = roundTo(top + pitch_ / 2, par(nL_));
     int iIn = 0;
     int iOut = 0;
-    int iBot = 0;
-    for (std::size_t i = 0; i < ps.size(); ++i) {
-      const Side s = sideAt({-1, static_cast<int>(i), AssocKind::Resolved, {}});
+    for (const auto& p : l_.ports) {
+      const Side s = portSide(p.dir);
       g_.portSides.push_back(s);
-      if (s == Side::Left) {
-        g_.ports.push_back({g_.frame.x, top + iIn++ * portPitch + geo::pitch / 2});
-      } else if (s == Side::Right) {
-        g_.ports.push_back({g_.frame.x + g_.frame.w, top + iOut++ * portPitch + geo::pitch / 2});
-      } else {
-        g_.ports.push_back({g_.frame.x + geo::header + iBot++ * geo::bottomPitch, g_.frame.y + g_.frame.h});
-      }
+      g_.ports.push_back({0, s == Side::Left ? yIn + iIn * pitch_ : yOut + iOut * pitch_});
+      iIn += static_cast<int>(s == Side::Left);
+      iOut += static_cast<int>(s == Side::Right);
     }
   }
 
   [[nodiscard]] Pt at(const End& e) const { return e.block < 0 ? g_.ports[e.pin] : g_.pins[e.block][e.pin]; }
 
-  [[nodiscard]] bool bus(const End& e) const { return e.block < 0 ? l_.ports[e.pin].bus : l_.blocks[e.block].pins[e.pin].bus; }
+  [[nodiscard]] int branchY(int ni, const End& e) const { return at(e).y + (e.block < 0 ? 0 : jogY(jog(ni, e))); }
+
+  void spans() {
+    int nBand = 0;
+    for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      Tree& t = trees_[ni];
+      if (!t.on) continue;
+      const auto add = [&](int c, int y) {
+        auto& lo = t.spanLo[c - t.lo];
+        auto& hi = t.spanHi[c - t.lo];
+        lo = std::min(lo, y);
+        hi = std::max(hi, y);
+      };
+      for (const auto& e : l_.nets[ni].ends) {
+        const int c = chan(e);
+        if (c >= 0) add(c, branchY(static_cast<int>(ni), e));
+      }
+      for (int L = t.lo; L < t.hi; ++L) {
+        add(L, t.dummyY[L - t.lo]);
+        add(L + 1, t.dummyY[L - t.lo]);
+      }
+      if (t.band < 0) continue;
+      t.bandY = bottom_ + pad + nBand++ * track_;
+      add(t.lo, t.bandY);
+    }
+    bandH_ = nBand * track_;
+    for (int c = 0; c <= nL_; ++c) {
+      std::vector<std::pair<int, int>> keys;
+      for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+        const Tree& t = trees_[ni];
+        if (c < t.lo || c > t.hi) continue;
+        keys.emplace_back(t.spanLo[c - t.lo] + t.spanHi[c - t.lo], static_cast<int>(ni));
+      }
+      std::sort(keys.begin(), keys.end());
+      for (std::size_t r = 0; r < keys.size(); ++r) {
+        Tree& t = trees_[keys[r].second];
+        t.x[c - t.lo] = (chanX_[c] + mL_[c] + track_ * static_cast<int>(r + 1)) | 1;
+      }
+    }
+  }
+
+  void bottom() {
+    int x = g_.frame.x + 2 * pad;
+    int nBot = 0;
+    for (std::size_t i = 0; i < l_.ports.size(); ++i) {
+      if (g_.portSides[i] != Side::Bottom) continue;
+      g_.ports[i].x = x & ~1;
+      x += gap + tw(pinText(l_.ports[i])) + 2 * pad;
+      ++nBot;
+    }
+    g_.frame.w = std::max(right_, x) - g_.frame.x;
+    g_.frame.h = bottom_ + pad + bandH_ + (nBot > 0 ? fh_ + 2 * gap : 0) - g_.frame.y;
+    for (std::size_t i = 0; i < l_.ports.size(); ++i) {
+      const Side s = g_.portSides[i];
+      if (s == Side::Left) g_.ports[i].x = g_.frame.x;
+      if (s == Side::Right) g_.ports[i].x = g_.frame.x + g_.frame.w;
+      if (s == Side::Bottom) g_.ports[i].y = g_.frame.y + g_.frame.h;
+    }
+  }
 
   void wires() {
     for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      const Tree& t = trees_[ni];
+      if (!t.on) continue;
       const Net& net = l_.nets[ni];
-      if (isStub(net)) {
-        for (const auto& e : net.ends) {
-          const Pt p = at(e);
-          const Side s = sideAt(e);
-          const int dx = s == Side::Left ? -geo::stub : s == Side::Right ? geo::stub : 0;
-          const int dy = s == Side::Bottom ? geo::stub : 0;
-          g_.wires.push_back({{p, {p.x + dx, p.y + dy}}, e.kind == AssocKind::Partial ? slice(e.text) : std::string(e.text), bus(e), e.kind != AssocKind::Resolved});
+      const int id = static_cast<int>(ni);
+      for (std::size_t k = 0; k < net.ends.size(); ++k) {
+        const End& e = net.ends[k];
+        const int c = chan(e);
+        if (c < 0 || dup(net, k)) continue;
+        const Pt p = at(e);
+        const int y = branchY(id, e);
+        const bool bus = e.kind == AssocKind::Partial ? pin(e).bus : t.bus;
+        if (y != p.y) g_.segs.push_back({p, {p.x, y}, id, bus});
+        g_.segs.push_back({{p.x, y}, {t.x[c - t.lo], y}, id, bus, false, false, bus});
+      }
+      for (int c = t.lo; c <= t.hi; ++c) {
+        const int lo = t.spanLo[c - t.lo];
+        const int hi = t.spanHi[c - t.lo];
+        if (lo < hi) g_.segs.push_back({{t.x[c - t.lo], lo}, {t.x[c - t.lo], hi}, id, t.bus});
+      }
+      for (int L = t.lo; L < t.hi; ++L) g_.segs.push_back({{t.x[L - t.lo], t.dummyY[L - t.lo]}, {t.x[L + 1 - t.lo], t.dummyY[L - t.lo]}, id, t.bus});
+      if (t.band < 0) continue;
+      const Pt p = g_.ports[t.band];
+      g_.segs.push_back({{t.x[0], t.bandY}, {p.x, t.bandY}, id, t.bus});
+      g_.segs.push_back({{p.x, t.bandY}, p, id, t.bus, false, false, t.bus});
+    }
+  }
+
+  void stubs() {
+    for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      if (trees_[ni].on) continue;
+      const Net& net = l_.nets[ni];
+      const int id = static_cast<int>(ni);
+      for (std::size_t k = 0; k < net.ends.size(); ++k) {
+        const End& e = net.ends[k];
+        const Pt p = at(e);
+        const int y = branchY(id, e);
+        const int dir = sideOf(pin(e).dir) == Side::Left ? -1 : 1;
+        const int x = p.x + dir * stubLen;
+        const bool marked = e.kind == AssocKind::Open || e.kind == AssocKind::Expr;
+        const bool cross = e.kind == AssocKind::Open;
+        const bool bus = pin(e).bus;
+        if (y != p.y) g_.segs.push_back({p, {p.x, y}, id, bus, marked});
+        g_.segs.push_back({{p.x, y}, {x, y}, id, bus, marked, cross, bus});
+        const std::string text = stubText(e);
+        const int w = tw(text);
+        const int off = gap + (cross ? marker : 0);
+        g_.labels.push_back({{dir > 0 ? x + off : x - off - w, y == p.y ? y - fh_ / 2 : y + 1, w, fh_}, text, LabelKind::Stub, id});
+      }
+    }
+  }
+
+  void junctions() {
+    std::map<int, std::vector<const Seg*>> byNet;
+    for (const auto& s : g_.segs) byNet[s.net].push_back(&s);
+    for (const auto& [net, segs] : byNet) {
+      std::map<std::pair<int, int>, int> deg;
+      for (const Seg* s : segs) {
+        ++deg[{s->a.x, s->a.y}];
+        ++deg[{s->b.x, s->b.y}];
+      }
+      for (auto& [p, d] : deg) {
+        for (const Seg* s : segs) {
+          const bool h = s->a.y == s->b.y;
+          const int lo = h ? std::min(s->a.x, s->b.x) : std::min(s->a.y, s->b.y);
+          const int hi = h ? std::max(s->a.x, s->b.x) : std::max(s->a.y, s->b.y);
+          const int along = h ? p.first : p.second;
+          const int across = h ? p.second : p.first;
+          if (across == (h ? s->a.y : s->a.x) && along > lo && along < hi) d += 2;
         }
+        if (d >= 3) g_.junctions.push_back({{p.first, p.second}, net});
+      }
+    }
+  }
+
+  void label(Rect r, std::string text, LabelKind k, int net = -1) { g_.labels.push_back({r, std::move(text), k, net}); }
+
+  void labels() {
+    for (std::size_t b = 0; b < l_.blocks.size(); ++b) {
+      const Block& k = l_.blocks[b];
+      const Rect& r = g_.boxes[b];
+      if (k.kind == BlockKind::Group) {
+        label({r.x + pad, r.y + gap, tw(k.label), fh_}, k.label, LabelKind::Group);
         continue;
       }
-      const std::size_t s = source(net);
-      const End& se = net.ends[s];
-      const Pt a = at(se);
-      bool first = true;
+      const std::string inst = instOf(k);
+      const std::string ent = entOf(k);
+      label({r.x, r.y - lineGap - fh_, tw(inst), fh_}, inst, LabelKind::Instance);
+      label({r.x + pad, r.y + gap, tw(ent), fh_}, ent, LabelKind::Entity);
+      if (k.bind.ip) label({r.x + r.w - pad - tw(ipMark), r.y + gap, tw(ipMark), fh_}, std::string(ipMark), LabelKind::Ip);
+      for (std::size_t i = 0; i < k.pins.size(); ++i) {
+        const std::string text = pinText(k.pins[i]);
+        const int w = tw(text);
+        const Pt p = g_.pins[b][i];
+        const int x = g_.pinSides[b][i] == Side::Left ? p.x + marker + gap : p.x - marker - gap - w;
+        label({x, p.y - fh_ / 2, w, fh_}, text, LabelKind::Pin);
+      }
+    }
+    for (std::size_t i = 0; i < l_.ports.size(); ++i) {
+      const std::string text = pinText(l_.ports[i]);
+      const int w = tw(text);
+      const Pt p = g_.ports[i];
+      const Side s = g_.portSides[i];
+      const Rect r = s == Side::Left    ? Rect{p.x + marker + gap, p.y - lineGap - fh_, w, fh_}
+                     : s == Side::Right ? Rect{p.x - marker - gap - w, p.y - lineGap - fh_, w, fh_}
+                                        : Rect{p.x + gap, p.y - gap - fh_, w, fh_};
+      label(r, text, LabelKind::Port);
+    }
+    for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      if (!trees_[ni].on) continue;
+      const Net& net = l_.nets[ni];
       for (std::size_t k = 0; k < net.ends.size(); ++k) {
-        if (k == s) continue;
         const End& e = net.ends[k];
-        const Pt b = at(e);
-        const int c = channelOf(e);
-        const End& lab = e.kind == AssocKind::Partial ? e : se;
-        Wire w{{}, lab.kind == AssocKind::Partial ? slice(lab.text) : std::string(first ? net.name : std::string_view()), bus(se) || bus(e),
-               se.kind == AssocKind::Partial || e.kind == AssocKind::Partial};
-        if (c < 0) {
-          w.pts = {a, {b.x, a.y}, b};
-        } else {
-          const auto& t = tracks_[c];
-          const int xv = chanX_[c] + geo::track * (1 + static_cast<int>(std::find(t.begin(), t.end(), ni) - t.begin()));
-          w.pts = {a, {xv, a.y}, {xv, b.y}, b};
-        }
-        g_.wires.push_back(std::move(w));
-        first = false;
+        if (e.kind != AssocKind::Partial || dup(net, k)) continue;
+        const std::string text = slice(e.text);
+        const int w = tw(text);
+        const Pt p = at(e);
+        const int y = branchY(static_cast<int>(ni), e);
+        const int x = sideOf(pin(e).dir) == Side::Left ? p.x - marker - gap - w : p.x + marker + gap;
+        label({x, y - lineGap - fh_, w, fh_}, text, LabelKind::Slice, static_cast<int>(ni));
+      }
+    }
+  }
+
+  [[nodiscard]] bool fits(const Rect& r) const {
+    if (r.y < g_.frame.y + g_.title) return false;
+    for (const auto& l : g_.labels)
+      if (r.x < l.r.x + l.r.w && l.r.x < r.x + r.w && r.y < l.r.y + l.r.h && l.r.y < r.y + r.h) return false;
+    for (std::size_t b = 0; b < g_.boxes.size(); ++b) {
+      const Rect& o = g_.boxes[b];
+      if (l_.blocks[b].kind != BlockKind::Group && r.x < o.x + o.w && o.x < r.x + r.w && r.y < o.y + o.h && o.y < r.y + r.h) return false;
+    }
+    for (const auto& s : g_.segs) {
+      const bool h = s.a.y == s.b.y;
+      const int lo = h ? std::min(s.a.x, s.b.x) : std::min(s.a.y, s.b.y);
+      const int hi = h ? std::max(s.a.x, s.b.x) : std::max(s.a.y, s.b.y);
+      const int at = h ? s.a.y : s.a.x;
+      const int r0 = h ? r.y : r.x;
+      const int r1 = h ? r.y + r.h : r.x + r.w;
+      const int q0 = h ? r.x : r.y;
+      const int q1 = h ? r.x + r.w : r.y + r.h;
+      if (at > r0 && at < r1 && lo < q1 && hi > q0) return false;
+    }
+    return true;
+  }
+
+  void netLabels() {
+    for (std::size_t ni = 0; ni < l_.nets.size(); ++ni) {
+      const Net& net = l_.nets[ni];
+      if (!trees_[ni].on || std::any_of(net.ends.begin(), net.ends.end(), [](const End& e) { return e.block < 0; })) continue;
+      std::vector<std::pair<int, const Seg*>> cands;
+      for (const auto& s : g_.segs)
+        if (s.net == static_cast<int>(ni) && s.a.y == s.b.y) cands.emplace_back(-std::abs(s.b.x - s.a.x), &s);
+      std::stable_sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      const std::string text(net.name);
+      const int w = tw(text);
+      for (const auto& [len, s] : cands) {
+        const Rect r{std::min(s->a.x, s->b.x) + (-len - w) / 2, s->a.y - lineGap - fh_, w, fh_};
+        if (w + 2 * gap > -len || !fits(r)) continue;
+        label(r, text, LabelKind::Net, static_cast<int>(ni));
+        break;
       }
     }
   }
 
   const Level& l_;
-  const std::function<int(std::string_view)>& tw_;
+  const TextMetrics& tm_;
+  const int fh_;
+  const int pitch_;
+  const int track_;
+  const int header_;
+  const int ext_;
   Geometry g_;
-  std::vector<int> unitOf_, units_, layer_;
-  std::vector<std::vector<int>> adj_, succ_, rows_;
-  std::vector<std::vector<std::size_t>> tracks_;
-  std::vector<int> chanX_;
-  int nLayers_ = 0;
+  std::vector<int> unitOf_, units_, layer_, depth_;
+  std::vector<std::vector<int>> succ_, unitNets_;
+  std::vector<std::vector<std::vector<int>>> pinNets_;
+  std::vector<std::vector<Elem>> rows_;
+  std::vector<Tree> trees_;
+  std::vector<int> colW_, colX_, chanX_, mL_, mR_, tracks_;
+  int nL_ = 0;
+  int right_ = 0;
+  int bottom_ = 0;
+  int bandH_ = 0;
 };
 
 }
 
-Geometry layout(const Level& l, const std::function<int(std::string_view)>& textWidth) { return Layout(l, textWidth).run(); }
+Geometry layout(const Level& l, const TextMetrics& tm) { return Layout(l, tm).run(); }
 
 }

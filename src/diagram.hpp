@@ -2,8 +2,6 @@
 #include "layout.hpp"
 #include <QTransform>
 #include <QWidget>
-#include <functional>
-#include <string_view>
 
 class DiagramView : public QWidget {
   Q_OBJECT
@@ -16,7 +14,7 @@ public:
   [[nodiscard]] int blockAt(QPoint p) const;
   [[nodiscard]] const QTransform& view() const { return view_; }
   [[nodiscard]] const vv::Geometry& geometry() const { return geo_; }
-  [[nodiscard]] std::function<int(std::string_view)> textMetric() const;
+  [[nodiscard]] vv::TextMetrics textMetric() const;
 
 Q_SIGNALS:
   void blockSelected(int block);
@@ -33,8 +31,10 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent* e) override;
 
 private:
-  void drawPin(QPainter& p, vv::Pt at, vv::Side side, const vv::Pin& pin, bool frame) const;
+  void drawSeg(QPainter& p, const vv::Seg& s) const;
   void drawBlock(QPainter& p, int b) const;
+  void drawPort(QPainter& p, std::size_t i) const;
+  void drawLabel(QPainter& p, const vv::Label& l) const;
 
   const vv::Level* level_ = nullptr;
   vv::Geometry geo_;

@@ -1,34 +1,38 @@
 #include "diagram.hpp"
+#include "palette.hpp"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
-#include <algorithm>
-#include <array>
-#include <cmath>
 #include <QWheelEvent>
+#include <algorithm>
+#include <cmath>
 
 namespace {
 
-constexpr int marker = 5;
-constexpr int textGap = 4;
+constexpr int marker = vv::geo::marker;
 constexpr double minZoom = 0.1;
 constexpr double maxZoom = 8.0;
-constexpr int fitMargin = 10;
+constexpr int fitMargin = 24;
 constexpr double zoomStep = 1.15;
 constexpr double wheelUnit = 120.0;
-constexpr int busWidth = 2;
-constexpr int selWidth = 3;
+constexpr double bitWidth = 1.5;
+constexpr double busWidth = 3.0;
+constexpr int frameWidth = 2;
+constexpr int selWidth = 2;
+constexpr int tickAt = 10;
+constexpr int dot = 3;
+constexpr int arrow = 16;
+constexpr int arrowBody = 10;
+constexpr int arrowHalf = 5;
+constexpr double maxText = 3.0;
+constexpr double half = 2.0;
 constexpr QSize minSize(200, 150);
-const QColor ink(0x20, 0x20, 0x20);
-const QColor accent(0x1f, 0x6f, 0xd0);
-const QColor warn(0xc0, 0x40, 0x20);
-const QColor blackBox(0xd8, 0xd8, 0xd8);
-const QColor group(0x80, 0x80, 0x80);
 
+QColor col(std::uint32_t rgb) { return QColor::fromRgb(static_cast<QRgb>(rgb)); }
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
 QRect qr(const vv::Rect& r) { return {r.x, r.y, r.w, r.h}; }
 QPoint qp(vv::Pt p) { return {p.x, p.y}; }
+int sign(int v) { return (v > 0) - (v < 0); }
 
 }
 
@@ -37,8 +41,8 @@ DiagramView::DiagramView(QWidget* parent) : QWidget(parent) {
   setMinimumSize(minSize);
 }
 
-std::function<int(std::string_view)> DiagramView::textMetric() const {
-  return [fm = fontMetrics()](std::string_view s) { return fm.horizontalAdvance(qs(s)); };
+vv::TextMetrics DiagramView::textMetric() const {
+  return {[fm = fontMetrics()](std::string_view s) { return fm.horizontalAdvance(qs(s)); }, fontMetrics().height()};
 }
 
 void DiagramView::setContent(const vv::Level* level, vv::Geometry geo, const QString& title) {
@@ -121,93 +125,115 @@ void DiagramView::mouseDoubleClickEvent(QMouseEvent* e) {
   if (b >= 0) Q_EMIT blockEntered(b);
 }
 
-void DiagramView::drawPin(QPainter& p, vv::Pt at, vv::Side side, const vv::Pin& pin, bool frame) const {
-  const int in = side == vv::Side::Left ? 1 : -1;
-  const int dir = frame ? -in : in;
-  const QPoint c = qp(at);
-  QPolygon shape;
-  if (pin.dir == vv::Dir::In) {
-    shape << c + QPoint(0, -marker) << c + QPoint(dir * marker, 0) << c + QPoint(0, marker);
-  } else if (pin.dir == vv::Dir::Out || pin.dir == vv::Dir::Buffer) {
-    shape << c + QPoint(dir * marker, -marker) << c << c + QPoint(dir * marker, marker);
-  } else if (pin.dir == vv::Dir::Inout) {
-    shape << c + QPoint(0, -marker) << c + QPoint(marker, 0) << c + QPoint(0, marker) << c + QPoint(-marker, 0);
+void DiagramView::drawSeg(QPainter& p, const vv::Seg& s) const {
+  QPen pen(col(s.marked ? vv::pal::warn : s.bus ? vv::pal::bus : vv::pal::bit), s.bus ? busWidth : bitWidth);
+  if (s.marked) pen.setStyle(Qt::DashLine);
+  p.setPen(pen);
+  p.drawLine(qp(s.a), qp(s.b));
+  const QPoint d(sign(s.b.x - s.a.x), sign(s.b.y - s.a.y));
+  if (s.tick) {
+    const QPoint c = qp(s.a) + d * tickAt;
+    const QPoint n(d.y() - d.x(), d.x() + d.y());
+    p.drawLine(c - n * marker / 2, c + n * marker / 2);
   }
-  p.setPen(QPen(ink, 1));
-  p.setBrush(ink);
-  if (shape.isEmpty()) {
-    p.setBrush(Qt::white);
-    p.drawEllipse(c, marker - 1, marker - 1);
-  } else {
-    p.drawPolygon(shape);
-  }
-  const QString name = qs(pin.name) + (pin.width.empty() ? QString() : QLatin1Char(' ') + QString::fromStdString(pin.width));
-  const int w = fontMetrics().horizontalAdvance(name);
-  const int dy = fontMetrics().ascent() / 2 - 1;
-  if (side == vv::Side::Bottom) {
-    p.drawText(c + QPoint(-w / 2, -marker - textGap), name);
-  } else {
-    const int inside = frame ? in : -in;
-    p.drawText(c + QPoint(inside > 0 ? marker + textGap : -marker - textGap - w, dy), name);
+  if (s.cross) {
+    pen.setStyle(Qt::SolidLine);
+    p.setPen(pen);
+    const QPoint c = qp(s.b);
+    p.drawLine(c + QPoint(-marker, -marker), c + QPoint(marker, marker));
+    p.drawLine(c + QPoint(-marker, marker), c + QPoint(marker, -marker));
   }
 }
 
 void DiagramView::drawBlock(QPainter& p, int b) const {
   const vv::Block& k = level_->blocks[b];
   const QRect r = qr(geo_.boxes[b]);
-  QPen pen(ink, b == selected_ ? selWidth : 1);
-  pen.setColor(b == selected_ ? accent : ink);
+  const bool sel = b == selected_;
   if (k.kind == vv::BlockKind::Group) {
-    pen.setStyle(Qt::DashLine);
-    if (b != selected_) pen.setColor(group);
+    QPen pen(col(sel ? vv::pal::hi : vv::pal::groupBorder), sel ? selWidth : 1, Qt::DashLine);
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
     p.drawRoundedRect(r, marker, marker);
-  } else {
-    if (k.kind == vv::BlockKind::BlackBox) pen.setStyle(Qt::DashLine);
-    p.setPen(pen);
-    p.setBrush(Qt::white);
-    p.drawRect(r);
-    if (k.kind == vv::BlockKind::BlackBox) p.fillRect(r.adjusted(1, 1, 0, 0), QBrush(blackBox, Qt::BDiagPattern));
+    return;
   }
-  p.setPen(ink);
-  p.drawText(r.adjusted(vv::geo::pad, 0, -vv::geo::pad, 0), Qt::AlignTop | Qt::AlignLeft, QString::fromStdString(k.label));
-  if (k.bind.ip) p.drawText(r.adjusted(0, 0, -vv::geo::pad, 0), Qt::AlignTop | Qt::AlignRight, QStringLiteral("IP"));
-  for (std::size_t i = 0; i < k.pins.size(); ++i) drawPin(p, geo_.pins[b][i], geo_.pinSides[b][i], k.pins[i], false);
+  const bool box = k.kind == vv::BlockKind::BlackBox;
+  const QRect head(r.x(), r.y(), r.width(), fontMetrics().height() + 2 * vv::geo::gap);
+  p.setPen(Qt::NoPen);
+  p.fillRect(r, col(box ? vv::pal::ipFill : vv::pal::blockFill));
+  p.fillRect(head, col(box ? vv::pal::ipHead : vv::pal::blockHead));
+  p.setPen(QPen(col(sel ? vv::pal::hi : box ? vv::pal::ipBorder : vv::pal::blockBorder), sel ? selWidth : 1));
+  p.setBrush(Qt::NoBrush);
+  p.drawRect(r);
+  p.setBrush(col(vv::pal::blockBorder));
+  p.setPen(Qt::NoPen);
+  for (std::size_t i = 0; i < k.pins.size(); ++i) {
+    const QPoint c = qp(geo_.pins[b][i]);
+    const int in = geo_.pinSides[b][i] == vv::Side::Left ? 1 : -1;
+    const vv::Dir d = k.pins[i].dir;
+    const int tip = d == vv::Dir::In || d == vv::Dir::Unknown ? in : -in;
+    p.drawPolygon(QPolygon({c + QPoint(0, -marker / 2 - 1), c + QPoint(tip * marker, 0), c + QPoint(0, marker / 2 + 1)}));
+  }
+}
+
+void DiagramView::drawPort(QPainter& p, std::size_t i) const {
+  const QPoint c = qp(geo_.ports[i]);
+  QPolygon shape;
+  if (geo_.portSides[i] == vv::Side::Left) {
+    shape << c + QPoint(-arrow, -arrowHalf) << c + QPoint(-arrow + arrowBody, -arrowHalf) << c << c + QPoint(-arrow + arrowBody, arrowHalf)
+          << c + QPoint(-arrow, arrowHalf);
+  } else if (geo_.portSides[i] == vv::Side::Right) {
+    shape << c + QPoint(0, -arrowHalf) << c + QPoint(arrowBody, -arrowHalf) << c + QPoint(arrow, 0) << c + QPoint(arrowBody, arrowHalf) << c + QPoint(0, arrowHalf);
+  } else {
+    shape << c << c + QPoint(arrowHalf, arrowHalf) << c + QPoint(arrowHalf, arrow - arrowHalf) << c + QPoint(0, arrow) << c + QPoint(-arrowHalf, arrow - arrowHalf)
+          << c + QPoint(-arrowHalf, arrowHalf);
+  }
+  p.setPen(Qt::NoPen);
+  p.setBrush(col(vv::pal::frame));
+  p.drawPolygon(shape);
+}
+
+void DiagramView::drawLabel(QPainter& p, const vv::Label& l) const {
+  std::uint32_t c = vv::pal::pinText;
+  if (l.kind == vv::LabelKind::Instance || l.kind == vv::LabelKind::Entity) c = vv::pal::blockText;
+  if (l.kind == vv::LabelKind::Ip) c = vv::pal::ipText;
+  if (l.kind == vv::LabelKind::Port) c = vv::pal::frame;
+  if (l.kind == vv::LabelKind::Group) c = vv::pal::groupText;
+  const vv::AssocKind k = l.kind == vv::LabelKind::Stub ? level_->nets[l.net].ends[0].kind : vv::AssocKind::Resolved;
+  if (k == vv::AssocKind::Open || k == vv::AssocKind::Expr) c = vv::pal::warn;
+  p.setPen(col(c));
+  p.drawText(QPointF(0, fontMetrics().ascent() - l.r.h / half), QString::fromStdString(l.text));
 }
 
 void DiagramView::paintEvent(QPaintEvent*) {
   QPainter p(this);
-  p.fillRect(rect(), Qt::white);
+  p.fillRect(rect(), col(vv::pal::canvas));
   if (!level_) return;
+  p.setRenderHint(QPainter::Antialiasing);
   p.setTransform(view_);
-  p.setPen(QPen(ink, busWidth));
+  const QRect f = qr(geo_.frame);
+  p.setPen(QPen(col(vv::pal::frame), frameWidth));
   p.setBrush(Qt::NoBrush);
-  p.drawRect(qr(geo_.frame));
-  p.drawText(qr(geo_.frame).adjusted(vv::geo::pad, textGap, 0, 0), Qt::AlignTop | Qt::AlignLeft, title_);
-  for (std::size_t i = 0; i < level_->ports.size(); ++i) drawPin(p, geo_.ports[i], geo_.portSides[i], level_->ports[i], true);
+  p.drawRect(f);
+  p.drawText(QRect(f.x() + vv::geo::pad, f.y(), f.width(), geo_.title), Qt::AlignLeft | Qt::AlignVCenter, title_);
+  for (std::size_t i = 0; i < geo_.ports.size(); ++i) drawPort(p, i);
+  const QRect vis = view_.inverted().mapRect(rect()).adjusted(-arrow, -arrow, arrow, arrow);
+  const auto shown = [&](int b) { return vis.intersects(qr(geo_.boxes[b])); };
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
-    if (level_->blocks[b].kind == vv::BlockKind::Group) drawBlock(p, static_cast<int>(b));
-  for (const auto& w : geo_.wires) {
-    QPen pen(w.marked ? warn : ink, w.bus ? busWidth : 1);
-    if (w.marked) pen.setStyle(Qt::DashLine);
-    p.setPen(pen);
-    QPolygon line;
-    for (const auto& pt : w.pts) line << qp(pt);
-    p.drawPolyline(line);
-    const QPoint a = line.front();
-    const QPoint z = line.back();
-    if (w.bus) p.drawLine(a + QPoint(textGap + marker, marker), a + QPoint(textGap + 2 * marker, -marker));
-    if (w.marked && w.pts.size() == 2) {
-      p.drawLine(z + QPoint(-marker, -marker), z + QPoint(marker, marker));
-      p.drawLine(z + QPoint(-marker, marker), z + QPoint(marker, -marker));
-    }
-    const QString text = QString::fromStdString(w.label);
-    const int tw = fontMetrics().horizontalAdvance(text);
-    const bool left = w.pts.size() == 2 ? z.x() < a.x() : true;
-    const QPoint anchor = w.pts.size() == 2 ? z : line[1];
-    p.drawText(anchor + QPoint(left ? -tw - textGap : textGap, -textGap), text);
+    if (level_->blocks[b].kind == vv::BlockKind::Group && shown(static_cast<int>(b))) drawBlock(p, static_cast<int>(b));
+  for (const auto& s : geo_.segs)
+    if (vis.intersects(QRect(qp(s.a), qp(s.b)).normalized().adjusted(-1, -1, 1, 1))) drawSeg(p, s);
+  p.setPen(Qt::NoPen);
+  for (const auto& j : geo_.junctions) {
+    const bool bus = std::any_of(geo_.segs.begin(), geo_.segs.end(), [&](const vv::Seg& s) { return s.net == j.net && s.bus; });
+    p.setBrush(col(bus ? vv::pal::bus : vv::pal::bit));
+    p.drawEllipse(qp(j.at), dot, dot);
   }
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
-    if (level_->blocks[b].kind != vv::BlockKind::Group) drawBlock(p, static_cast<int>(b));
+    if (level_->blocks[b].kind != vv::BlockKind::Group && shown(static_cast<int>(b))) drawBlock(p, static_cast<int>(b));
+  const double k = std::min(1.0, maxText / view_.m11());
+  for (const auto& l : geo_.labels) {
+    if (!vis.intersects(qr(l.r))) continue;
+    p.setTransform(QTransform(k, 0, 0, k, l.r.x, l.r.y + l.r.h / half) * view_);
+    drawLabel(p, l);
+  }
 }

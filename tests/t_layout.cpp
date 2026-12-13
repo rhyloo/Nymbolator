@@ -3,6 +3,7 @@
 #include <QtTest>
 
 using vv::Dir;
+using vv::LabelKind;
 
 namespace {
 vv::Pin pin(std::string_view n, Dir d, bool bus = false) { return {n, d, bus, bus ? "[3:0]" : ""}; }
@@ -16,16 +17,19 @@ vv::Block blk(std::string label, std::vector<vv::Pin> pins, int parent = -1, vv:
 }
 vv::End end(int b, int p, vv::AssocKind k = vv::AssocKind::Resolved, std::string_view t = {}) { return {b, p, k, t}; }
 int tw(std::string_view s) { return static_cast<int>(s.size()) * 7; }
+const vv::TextMetrics metrics{tw, 14};
+const vv::Ip ip;
 
 vv::Level chain() {
   vv::Level l;
-  l.ports = {pin("a", Dir::In), pin("z", Dir::Out, true), pin("io", Dir::Inout), pin("bf", Dir::Buffer), pin("b", Dir::In)};
+  l.ports = {pin("a", Dir::In), pin("z", Dir::Out, true), pin("io", Dir::Inout), pin("bf", Dir::Buffer), pin("b", Dir::In), pin("io2", Dir::Inout)};
   l.blocks.push_back(blk("A : a", {pin("i", Dir::In), pin("o", Dir::Out, true), pin("io", Dir::Inout), pin("i2", Dir::In), pin("x", Dir::Unknown)}));
-  l.blocks.push_back(blk("B : b", {pin("i", Dir::In, true), pin("o", Dir::Out), pin("io", Dir::Inout)}));
+  l.blocks.push_back(blk("B : b", {pin("i", Dir::In, true), pin("o", Dir::Out), pin("io", Dir::Inout)}, -1, vv::BlockKind::BlackBox));
+  l.blocks[1].bind.ip = &ip;
   l.blocks.push_back(blk("C : c", {pin("i", Dir::In), pin("o", Dir::Buffer), pin("io", Dir::Inout), pin("i2", Dir::In), pin("o2", Dir::Out)}));
-  l.blocks.push_back(blk("F : f", {}));
+  l.blocks.push_back(blk("F : f", {pin("d", Dir::In)}));
   l.blocks.push_back(blk("g: for i in 0 to 1", {}, -1, vv::BlockKind::Group));
-  l.blocks.push_back(blk("D : d", {pin("i", Dir::In)}, 4));
+  l.blocks.push_back(blk("D : d", {pin("i", Dir::In), pin("q", Dir::Out)}, 4));
   l.blocks.push_back(blk("h: if x", {}, 4, vv::BlockKind::Group));
   l.blocks.push_back(blk("E : e", {pin("i", Dir::In)}, 6));
   l.nets = {{"a", {end(-1, 0), end(0, 0)}},
@@ -39,11 +43,29 @@ vv::Level chain() {
             {"bf", {end(2, 1), end(-1, 3)}},
             {"q", {end(0, 4), end(-1, 4)}},
             {{}, {end(1, 2, vv::AssocKind::Open, "open")}},
-            {{}, {end(-1, 2, vv::AssocKind::Expr, "'0'")}},
+            {{}, {end(5, 1, vv::AssocKind::Expr, "'0'")}},
             {"lonely", {end(2, 2, vv::AssocKind::Partial, "lonely(0)")}},
-            {"solo", {end(-1, 0)}},
-            {"multi", {end(1, 1, vv::AssocKind::Partial, "multi(0)"), end(2, 4)}}};
+            {"multi", {end(1, 1, vv::AssocKind::Partial, "multi(0)"), end(2, 4)}},
+            {"dup", {end(3, 0, vv::AssocKind::Partial, "dup(0)"), end(3, 0, vv::AssocKind::Partial, "dup(1)")}},
+            {"io2", {end(0, 2), end(-1, 5)}}};
   return l;
+}
+
+void valid(const vv::Geometry& g, const vv::Level& l) {
+  QVERIFY2(chk::overlaps(g).empty(), chk::join(chk::overlaps(g)).c_str());
+  QVERIFY2(chk::intoBoxes(g, l).empty(), chk::join(chk::intoBoxes(g, l)).c_str());
+  QVERIFY2(chk::collinear(g).empty(), chk::join(chk::collinear(g)).c_str());
+  QVERIFY2(chk::junctions(g).empty(), chk::join(chk::junctions(g)).c_str());
+  QVERIFY2(chk::pinsReached(g, l).empty(), chk::join(chk::pinsReached(g, l)).c_str());
+}
+
+const vv::Label* find(const vv::Geometry& g, std::string_view text, LabelKind k) {
+  const auto it = std::find_if(g.labels.begin(), g.labels.end(), [&](const vv::Label& x) { return x.text == text && x.kind == k; });
+  return it == g.labels.end() ? nullptr : &*it;
+}
+
+std::size_t segsOf(const vv::Geometry& g, int net) {
+  return static_cast<std::size_t>(std::count_if(g.segs.begin(), g.segs.end(), [&](const vv::Seg& s) { return s.net == net; }));
 }
 }
 
@@ -52,7 +74,8 @@ class TLayout : public QObject {
 private slots:
   void chainLayers() {
     const vv::Level l = chain();
-    const vv::Geometry g = vv::layout(l, tw);
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
     QCOMPARE(g.boxes.size(), std::size_t(8));
     QVERIFY(g.boxes[0].x < g.boxes[1].x);
     QVERIFY(g.boxes[1].x < g.boxes[2].x);
@@ -64,39 +87,96 @@ private slots:
     QCOMPARE(g.ports[0].x, g.frame.x);
     QCOMPARE(g.ports[1].x, g.frame.x + g.frame.w);
     QCOMPARE(g.ports[2].y, g.frame.y + g.frame.h);
+    QVERIFY(g.ports[5].x > g.ports[2].x);
     QVERIFY(g.portSides[2] == vv::Side::Bottom && g.portSides[3] == vv::Side::Right);
     QCOMPARE(g.pins[0][0].x, g.boxes[0].x);
     QCOMPARE(g.pins[0][1].x, g.boxes[0].x + g.boxes[0].w);
     QVERIFY(g.pinSides[0][4] == vv::Side::Left);
-    QCOMPARE(g.wires.size(), std::size_t(17));
-    QCOMPARE(g.wires.back().label, std::string("multi[0]"));
-    QVERIFY(g.wires.back().marked);
-    const auto& w1 = g.wires[1];
-    QCOMPARE(w1.label, std::string("n1[3:0]"));
-    QVERIFY(w1.marked && w1.bus);
-    QCOMPARE(w1.pts.size(), std::size_t(4));
-    QCOMPARE(w1.pts.front(), g.pins[0][1]);
-    QCOMPARE(w1.pts.back(), g.pins[1][0]);
-    const auto io = std::find_if(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "io"; });
-    QCOMPARE(io->pts.size(), std::size_t(3));
-    const auto open = std::find_if(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "open"; });
-    QVERIFY(open->marked && open->pts.size() == 2 && open->pts[1].x > open->pts[0].x);
-    const auto expr = std::find_if(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "'0'"; });
-    QVERIFY(expr->pts[1].y > expr->pts[0].y);
-    QVERIFY(std::any_of(g.wires.begin(), g.wires.end(), [](const vv::Wire& w) { return w.label == "lonely[0]"; }));
-    const auto solo = std::find_if(g.wires.begin(), g.wires.end(), [&](const vv::Wire& w) { return w.pts.size() == 2 && w.pts[0] == g.ports[0]; });
-    QVERIFY(g.wires[2].label.empty());
-    QVERIFY(!solo->marked && solo->pts[1].x < solo->pts[0].x);
-    QVERIFY(vv::layout(l, tw) == g);
+    QVERIFY(find(g, "A", LabelKind::Instance) && find(g, "a", LabelKind::Entity) && find(g, "IP", LabelKind::Ip));
+    QVERIFY(find(g, "o [3:0]", LabelKind::Pin) && find(g, "z [3:0]", LabelKind::Port) && find(g, "g: for i in 0 to 1", LabelKind::Group));
+    QCOMPARE(find(g, "n1[3:0]", LabelKind::Slice)->net, 1);
+    QVERIFY(find(g, "multi[0]", LabelKind::Slice) && find(g, "dup[0]", LabelKind::Slice) && !find(g, "dup[1]", LabelKind::Slice));
+    QVERIFY(find(g, "open", LabelKind::Stub) && find(g, "'0'", LabelKind::Stub) && find(g, "lonely[0]", LabelKind::Stub));
+    const auto stub = [&](std::string_view t) {
+      const int n = find(g, t, LabelKind::Stub)->net;
+      return *std::find_if(g.segs.rbegin(), g.segs.rend(), [&](const vv::Seg& s) { return s.net == n; });
+    };
+    QVERIFY(stub("open").marked && stub("open").cross);
+    QVERIFY(stub("'0'").marked && !stub("'0'").cross && stub("'0'").b.x > stub("'0'").a.x);
+    QVERIFY(!stub("lonely[0]").marked && !stub("lonely[0]").bus);
+    QVERIFY(std::any_of(g.junctions.begin(), g.junctions.end(), [](const vv::Junction& j) { return j.net == 1; }));
+    QCOMPARE(segsOf(g, 14), std::size_t(1));
+    QVERIFY(std::any_of(g.segs.begin(), g.segs.end(), [](const vv::Seg& s) { return s.net == 1 && s.bus && s.tick; }));
+    QVERIFY(std::none_of(g.labels.begin(), g.labels.end(), [](const vv::Label& x) { return x.kind == LabelKind::Net && x.text == "a"; }));
+    QVERIFY(vv::layout(l, metrics) == g);
   }
   void crossings() {
     vv::Level l;
-    for (const char* n : {"P", "Q", "R", "S"}) l.blocks.push_back(blk(n, {pin("i", Dir::In), pin("o", Dir::Out)}));
+    for (const char* n : {"P : p", "Q : q", "R : r", "S : s"}) l.blocks.push_back(blk(n, {pin("i", Dir::In), pin("o", Dir::Out)}));
     l.nets = {{"ps", {end(0, 1), end(3, 0)}}, {"qr", {end(1, 1), end(2, 0)}}};
-    const vv::Geometry g = vv::layout(l, tw);
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
     QVERIFY(g.boxes[2].x > g.boxes[0].x);
     QVERIFY(g.boxes[3].y < g.boxes[2].y);
     QVERIFY(g.boxes[0].y < g.boxes[1].y);
+  }
+  void bufferDrives() {
+    vv::Level l;
+    l.blocks = {blk("Y : y", {pin("i", Dir::In)}), blk("X : x", {pin("o", Dir::Buffer)})};
+    l.nets = {{"n", {end(1, 0), end(0, 0)}}};
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
+    QVERIFY(g.boxes[0].x > g.boxes[1].x);
+  }
+  void skipLayers() {
+    vv::Level l;
+    for (const char* n : {"A : a", "B : b", "C : c", "D : d"}) l.blocks.push_back(blk(n, {pin("i", Dir::In), pin("o", Dir::Out)}));
+    l.nets = {{"ab", {end(0, 1), end(1, 0)}}, {"bc", {end(1, 1), end(2, 0)}}, {"cd", {end(2, 1), end(3, 0)}}, {"ad", {end(0, 1), end(3, 0)}},
+              {"da", {end(3, 1), end(0, 0)}}};
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
+    QVERIFY(g.boxes[0].x < g.boxes[1].x && g.boxes[1].x < g.boxes[2].x && g.boxes[2].x < g.boxes[3].x);
+    QVERIFY(segsOf(g, 3) >= 7);
+    QVERIFY(segsOf(g, 4) >= 11);
+    for (const auto& s : g.segs) {
+      if (s.net != 3 || s.a.y != s.b.y) continue;
+      for (const auto& r : g.boxes) QVERIFY(s.a.y < r.y || s.a.y > r.y + r.h || std::max(s.a.x, s.b.x) <= r.x || std::min(s.a.x, s.b.x) >= r.x + r.w);
+    }
+  }
+  void sizing() {
+    vv::Level l;
+    l.blocks = {blk("a_very_long_instance_name : e", {pin("i", Dir::In)}), blk("u : an_extremely_long_entity_name", {pin("i", Dir::In)}),
+                blk("v : e", {pin("left_side_long_pin", Dir::In), pin("right_side_long_pin", Dir::Out, true)})};
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
+    QVERIFY(g.boxes[0].w >= tw("a_very_long_instance_name"));
+    QVERIFY(g.boxes[1].w >= tw("an_extremely_long_entity_name") + 2 * vv::geo::pad);
+    QVERIFY(g.boxes[2].w >= tw("left_side_long_pin") + tw("right_side_long_pin [3:0]") + 2 * (vv::geo::marker + vv::geo::gap));
+    const vv::Label* inst = find(g, "a_very_long_instance_name", LabelKind::Instance);
+    QVERIFY(inst->r.y + inst->r.h <= g.boxes[0].y);
+    const vv::Label* ent = find(g, "an_extremely_long_entity_name", LabelKind::Entity);
+    QVERIFY(g.boxes[1].contains({ent->r.x, ent->r.y}) && ent->r.x + ent->r.w <= g.boxes[1].x + g.boxes[1].w);
+    vv::Level two;
+    two.blocks = {blk("w : e", {pin("a", Dir::In), pin("b", Dir::In)})};
+    const vv::Geometry small = vv::layout(two, metrics);
+    const vv::Geometry big = vv::layout(two, {tw, 20});
+    QVERIFY(small.pins[0][1].y - small.pins[0][0].y >= 14 + 4);
+    QVERIFY(big.pins[0][1].y - big.pins[0][0].y >= 20 + 4);
+    QVERIFY(big.pins[0][1].y - big.pins[0][0].y > small.pins[0][1].y - small.pins[0][0].y);
+  }
+  void longTexts() {
+    vv::Level l;
+    l.blocks = {blk("A : a", {pin("i", Dir::In), pin("o", Dir::Out)}), blk("B : b", {pin("i", Dir::In), pin("o", Dir::Out)})};
+    l.nets = {{"n", {end(0, 1), end(1, 0)}},
+              {{}, {end(0, 0, vv::AssocKind::Expr, "unsigned(pixel_data_byte_with_a_long_name)")}},
+              {{}, {end(1, 1, vv::AssocKind::Open, "open")}},
+              {"a_net_name_far_too_long_for_its_only_segment", {end(0, 1), end(1, 0)}}};
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
+    QVERIFY(find(g, "unsigned(pixel_data_byte_with_a_long_name)", LabelKind::Stub));
+    QVERIFY(find(g, "n", LabelKind::Net));
+    QVERIFY(!find(g, "a_net_name_far_too_long_for_its_only_segment", LabelKind::Net));
+    QVERIFY(find(g, "unsigned(pixel_data_byte_with_a_long_name)", LabelKind::Stub)->r.x > g.frame.x);
   }
   void checkOverlaps() {
     vv::Geometry g;
@@ -176,8 +256,8 @@ private slots:
   void emptyLevel() {
     vv::Level l;
     l.ports = {pin("x", Dir::In)};
-    const vv::Geometry g = vv::layout(l, tw);
-    QVERIFY(g.boxes.empty() && g.wires.empty());
+    const vv::Geometry g = vv::layout(l, metrics);
+    QVERIFY(g.boxes.empty() && g.segs.empty());
     QVERIFY(g.frame.w > 0 && g.frame.h > 0);
     QVERIFY(!g.frame.contains({0, 0}));
   }

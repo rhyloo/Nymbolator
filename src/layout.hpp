@@ -7,6 +7,11 @@
 
 namespace vv {
 
+struct TextMetrics {
+  std::function<int(std::string_view)> width;
+  int height = 0;
+};
+
 struct Pt {
   int x = 0, y = 0;
   bool operator==(const Pt&) const = default;
@@ -19,14 +24,6 @@ struct Rect {
 };
 
 enum class Side : std::uint8_t { Left, Right, Bottom };
-
-struct Wire {
-  std::vector<Pt> pts;
-  std::string label;
-  bool bus = false;
-  bool marked = false;
-  bool operator==(const Wire&) const = default;
-};
 
 enum class LabelKind : std::uint8_t { Instance, Entity, Ip, Pin, Port, Net, Slice, Stub, Group };
 
@@ -44,6 +41,7 @@ struct Seg {
   bool bus = false;
   bool marked = false;
   bool cross = false;
+  bool tick = false;
   bool operator==(const Seg&) const = default;
 };
 
@@ -55,12 +53,12 @@ struct Junction {
 
 struct Geometry {
   Rect frame;
+  int title = 0;
   std::vector<Pt> ports;
   std::vector<Side> portSides;
   std::vector<Rect> boxes;
   std::vector<std::vector<Pt>> pins;
   std::vector<std::vector<Side>> pinSides;
-  std::vector<Wire> wires;
   std::vector<Seg> segs;
   std::vector<Junction> junctions;
   std::vector<Label> labels;
@@ -68,19 +66,15 @@ struct Geometry {
 };
 
 namespace geo {
-constexpr int pitch = 16;
 constexpr int pad = 8;
-constexpr int header = 22;
-constexpr int gapY = 32;
-constexpr int channel = 64;
-constexpr int track = 10;
-constexpr int stub = 24;
-constexpr int margin = 20;
-constexpr int minBox = 80;
-constexpr int bottomPitch = 6 * pitch;
+constexpr int marker = 5;
+constexpr int gap = 4;
+constexpr int lineGap = 2;
 }
 
 Side sideOf(Dir d);
-Geometry layout(const Level& l, const std::function<int(std::string_view)>& textWidth);
+Side portSide(Dir d);
+std::string pinText(const Pin& p);
+Geometry layout(const Level& l, const TextMetrics& tm);
 
 }

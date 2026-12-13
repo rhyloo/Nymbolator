@@ -5,7 +5,7 @@
 using vv::Dir;
 
 namespace {
-vv::Pin pin(std::string_view n, Dir d, bool bus = false) { return {n, d, bus, bus ? "4" : ""}; }
+vv::Pin pin(std::string_view n, Dir d, bool bus = false) { return {n, d, bus, bus ? "[3:0]" : ""}; }
 vv::Block blk(std::string label, std::vector<vv::Pin> pins, int parent = -1, vv::BlockKind k = vv::BlockKind::Inst) {
   vv::Block b;
   b.kind = k;
@@ -62,8 +62,8 @@ private slots:
     DiagramView v;
     v.resize(900, 600);
     QImage img = v.grab().toImage();
-    QCOMPARE(img.pixelColor(10, 10), QColor(Qt::white));
-    QVERIFY(v.textMetric()("abc") > 0);
+    QCOMPARE(img.pixelColor(10, 10), QColor(0xF7, 0xF8, 0xFA));
+    QVERIFY(v.textMetric().width("abc") > 0 && v.textMetric().height > 0);
     const vv::Level l = sample();
     v.setContent(&l, vv::layout(l, v.textMetric()), QStringLiteral("top"));
     v.show();
@@ -81,7 +81,7 @@ private slots:
     QCOMPARE(v.selected(), 0);
     img = v.grab().toImage();
     const auto& r0 = v.geometry().boxes[0];
-    QVERIFY(near(img, v.view().map(QPoint(r0.x + r0.w / 2, r0.y)), [](QColor c) { return c.blue() > 150 && c.red() < 100; }));
+    QVERIFY(near(img, v.view().map(QPoint(r0.x + r0.w / 2, r0.y)), [](QColor c) { return c.green() > 130 && c.red() < 80; }));
     QTest::mouseClick(&v, Qt::RightButton, {}, centerOf(v, 1));
     QCOMPARE(sel.count(), 0);
     QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(2, 2));
@@ -118,6 +118,7 @@ private slots:
       QCoreApplication::sendEvent(&v, &in);
     }
     QCOMPARE(v.view().m11(), 8.0);
+    v.grab();
     for (int i = 0; i < 80; ++i) {
       QWheelEvent out(at, v.mapToGlobal(at), {}, {0, -120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
       QCoreApplication::sendEvent(&v, &out);
@@ -145,7 +146,7 @@ private slots:
   }
   void fitClamps() {
     DiagramView v;
-    v.resize(400, 300);
+    v.resize(800, 600);
     vv::Level l;
     vv::Geometry g;
     g.frame = {0, 0, 100000, 100000};

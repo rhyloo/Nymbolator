@@ -1,3 +1,4 @@
+#include "geometry_checks.hpp"
 #include "layout.hpp"
 #include <QCryptographicHash>
 #include <QDirIterator>
@@ -13,6 +14,7 @@ std::string low(std::string_view v) {
   return r;
 }
 int tw(std::string_view t) { return static_cast<int>(t.size()) * 7; }
+const vv::TextMetrics metrics{tw, 14};
 const char* cls(vv::AssocKind k) {
   static constexpr std::array<const char*, 4> names{"resolved", "partial", "open", "expr"};
   return names[static_cast<int>(k)];
@@ -94,14 +96,18 @@ private slots:
     for (const int e : x.d.byName) {
       if (x.d.defaultArch(e) < 0) continue;
       const vv::Level l = vv::buildLevel(x.d, x.d.root(e));
-      const vv::Geometry g = vv::layout(l, tw);
+      const vv::Geometry g = vv::layout(l, metrics);
+      const std::string name = s(x.p.ast.entities[e].name) + ":\n";
+      QVERIFY2(chk::overlaps(g).empty(), (name + chk::join(chk::overlaps(g))).c_str());
+      QVERIFY2(chk::intoBoxes(g, l).empty(), (name + chk::join(chk::intoBoxes(g, l))).c_str());
+      QVERIFY2(chk::collinear(g).empty(), (name + chk::join(chk::collinear(g))).c_str());
+      QVERIFY2(chk::junctions(g).empty(), (name + chk::join(chk::junctions(g))).c_str());
+      QVERIFY2(chk::pinsReached(g, l).empty(), (name + chk::join(chk::pinsReached(g, l))).c_str());
       for (const auto& net : l.nets) {
         for (const auto& end : net.ends) {
           if (end.block < 0) continue;
           const auto& k = l.blocks[end.block];
           got << QString::fromStdString(low(x.p.ast.entities[e].name) + "|" + s(k.inst->label) + "|" + low(k.pins[end.pin].name) + "|" + s(end.text) + "|" + cls(end.kind));
-          const vv::Pt at = g.pins[end.block][end.pin];
-          QVERIFY(std::any_of(g.wires.begin(), g.wires.end(), [&](const vv::Wire& w) { return w.pts.front() == at || w.pts.back() == at; }));
         }
       }
     }
@@ -115,12 +121,24 @@ private slots:
     QCOMPARE(got.size(), 246);
     QCOMPARE(got, want);
   }
+  void largeFont() {
+    const Loaded x;
+    const vv::TextMetrics big{[](std::string_view t) { return static_cast<int>(t.size()) * 9; }, 19};
+    for (const int e : x.d.byName) {
+      if (x.d.defaultArch(e) < 0) continue;
+      const vv::Level l = vv::buildLevel(x.d, x.d.root(e));
+      const vv::Geometry g = vv::layout(l, big);
+      const std::string all = chk::join(chk::overlaps(g)) + chk::join(chk::intoBoxes(g, l)) + chk::join(chk::collinear(g)) + chk::join(chk::junctions(g)) +
+                              chk::join(chk::pinsReached(g, l));
+      QVERIFY2(all.empty(), (s(x.p.ast.entities[e].name) + ":\n" + all).c_str());
+    }
+  }
   void deterministic() {
     const Loaded a;
     const Loaded b;
     for (const int e : a.d.byName) {
       if (a.d.defaultArch(e) < 0) continue;
-      QVERIFY(vv::layout(vv::buildLevel(a.d, a.d.root(e)), tw) == vv::layout(vv::buildLevel(b.d, b.d.root(e)), tw));
+      QVERIFY(vv::layout(vv::buildLevel(a.d, a.d.root(e)), metrics) == vv::layout(vv::buildLevel(b.d, b.d.root(e)), metrics));
     }
   }
   void readOnly() {
@@ -128,7 +146,7 @@ private slots:
     QVERIFY(before.size() > 20);
     {
       const Loaded x;
-      for (const int e : x.d.byName) vv::layout(vv::buildLevel(x.d, x.d.root(e)), tw);
+      for (const int e : x.d.byName) vv::layout(vv::buildLevel(x.d, x.d.root(e)), metrics);
     }
     QVERIFY(snapshot() == before);
   }
