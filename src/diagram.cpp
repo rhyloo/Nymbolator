@@ -27,6 +27,7 @@ constexpr int arrow = 16;
 constexpr int arrowBody = 10;
 constexpr int arrowHalf = 5;
 constexpr double maxText = 3.0;
+constexpr double minText = 7.0;
 constexpr double half = 2.0;
 constexpr double hiWidth = 3.0;
 constexpr double pinHit = 6.0;
@@ -359,6 +360,20 @@ void DiagramView::render(QPainter& p, const QTransform& t, const QRect& area) co
   }
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
     if (level_->blocks[b].kind != vv::BlockKind::Group && shown(static_cast<int>(b))) drawBlock(p, static_cast<int>(b));
+  if (t.m11() * fontMetrics().height() < minText) {
+    p.setTransform(QTransform());
+    for (std::size_t b = 0; b < level_->blocks.size(); ++b) {
+      const vv::Block& k = level_->blocks[b];
+      const QString name = qs(k.name());
+      if (k.kind == vv::BlockKind::Group || name == QStringLiteral("<=") || !shown(static_cast<int>(b))) continue;
+      QRect r = p.fontMetrics().boundingRect(name).adjusted(-vv::geo::gap, 0, vv::geo::gap, 0);
+      r.moveCenter(t.mapRect(qr(geo_.boxes[b])).center());
+      p.fillRect(r, col(vv::pal::current().blockHead));
+      p.setPen(col(static_cast<int>(b) == selected_ ? vv::pal::current().hi : vv::pal::current().blockText));
+      p.drawText(r, Qt::AlignCenter, name);
+    }
+    return;
+  }
   const double k = std::min(1.0, maxText / t.m11());
   for (const auto& l : geo_.labels) {
     if (!vis.intersects(qr(l.r))) continue;

@@ -289,6 +289,26 @@ private slots:
     QCOMPARE(v.selected(), 3);
     QCOMPARE(v.blockAt(QPoint(0, 0)), -1);
   }
+  void coarseNames() {
+    DiagramView v;
+    v.resize(260, 180);
+    vv::Level l = sample();
+    l.blocks.push_back(blk(" : <=", {pin("x", Dir::In)}, -1, vv::BlockKind::Logic));
+    v.setContent(&l, vv::layout(l, v.textMetric()), QStringLiteral("top"));
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.fit();
+    QVERIFY(v.view().m11() * v.fontMetrics().height() < 7);
+    const QImage img = v.grab().toImage();
+    QVERIFY(near(img, centerOf(v, 0), [](QColor c) { return c.lightness() < 120; }));
+    v.select(0);
+    QVERIFY(near(v.grab().toImage(), centerOf(v, 0), [](QColor c) { return c.green() > 130 && c.red() < 80; }));
+    QVERIFY(v.exportTo(QDir::temp().filePath(QStringLiteral("coarse.png"))));
+    QTest::mousePress(&v, Qt::LeftButton, {}, QPoint(3, 3));
+    moveTo(v, QPoint(255, 175), Qt::LeftButton);
+    QTest::mouseRelease(&v, Qt::LeftButton, {}, QPoint(255, 175));
+    QVERIFY(!near(v.grab().toImage(), QPoint(130, 90), [](QColor c) { return c.lightness() < 120; }));
+  }
   void fitClamps() {
     DiagramView v;
     v.resize(800, 600);
