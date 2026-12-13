@@ -103,6 +103,17 @@ private slots:
     QCOMPARE(f.names(d.testbenches), std::string("tb "));
     QCOMPARE(f.name(d.top), std::string("X"));
   }
+  void archWarningOnce() {
+    const Fx f({{"a.vhd", "entity l is port (a : in bit); end; architecture r1 of l is begin end; architecture r2 of l is begin end;\n"
+                          "entity m is port (a : in bit); end; architecture r1 of m is begin end; architecture r2 of m is begin end;\n"
+                          "entity t is port (a : in bit); end; architecture r of t is begin\n"
+                          "u1 : entity work.l port map (a);\nu2 : entity work.l port map (a);\nu3 : entity work.l(r1) port map (a);\nu4 : entity work.l port map (a);\n"
+                          "u5 : entity work.l(zz) port map (a);\nu6 : entity work.l port map (a);\nv1 : entity work.m port map (a);\nend;"}});
+    QCOMPARE(f.d.diags.size(), std::size_t(3));
+    QVERIFY(f.d.diags[0].find("a.vhd:4: l: se usa la última") != std::string::npos);
+    QVERIFY(f.d.diags[1].find("a.vhd:8: l: se usa la última") != std::string::npos);
+    QVERIFY(f.d.diags[2].find("a.vhd:10: m: se usa la última") != std::string::npos);
+  }
   void benchOnlyDesigns() {
     const Fx a({{"a.vhd", "entity sum is port (a : in bit); end; architecture r of sum is begin end;\n"
                           "entity tb1 is end; architecture s of tb1 is begin d : entity work.sum port map (a => open); end;\n"

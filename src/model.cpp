@@ -27,6 +27,7 @@ public:
     index();
     const auto& as = p_.ast.archs;
     d_.binds.resize(p_.ast.instances);
+    warned_.assign(p_.ast.entities.size(), false);
     std::vector<bool> used(p_.ast.entities.size());
     std::vector<bool> benched(p_.ast.entities.size());
     for (std::size_t a = 0; a < as.size(); ++a) {
@@ -112,7 +113,8 @@ private:
     const auto named = std::find_if(as.begin(), as.end(), [&](int a) { return ci_equal(p_.ast.archs[a].name, i.arch); });
     if (named != as.end()) {
       b.arch = *named;
-    } else if (!i.arch.empty() || as.size() > 1) {
+    } else if (!i.arch.empty() || (as.size() > 1 && !warned_[b.ent])) {
+      if (i.arch.empty()) warned_[b.ent] = true;
       warn(in.file, i.off, std::string(i.target) + ": se usa la última arquitectura analizada");
     }
   }
@@ -146,7 +148,7 @@ private:
   const Project& p_;
   Design d_;
   std::vector<int> archSize_;
-  std::vector<bool> visiting_;
+  std::vector<bool> visiting_, warned_;
 };
 
 }
