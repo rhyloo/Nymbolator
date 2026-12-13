@@ -24,6 +24,16 @@
 #include <fstream>
 
 namespace {
+QString cells(std::initializer_list<const char*> cs) {
+  QString r = QStringLiteral("<tr>");
+  for (const char* c : cs) r += QStringLiteral("<td>") + QString::fromUtf8(c) + QStringLiteral("</td>");
+  return r + QStringLiteral("</tr>");
+}
+const QString tbl = QStringLiteral("<table cellspacing=\"0\" cellpadding=\"2\">");
+const QString netHead = tbl + cells({"<b>Bloque</b>", "<b>Pin</b>"});
+const QString fsmHead = tbl + cells({"<b>Desde</b>", "<b>Hasta</b>", "<b>Condición</b>"});
+const QString end = QStringLiteral("</table>");
+
 QString tmpProject(QTemporaryDir& d, std::initializer_list<std::pair<const char*, const char*>> files) {
   for (const auto& [n, t] : files) std::ofstream(d.filePath(QString::fromUtf8(n)).toStdString()) << t;
   return d.path();
@@ -55,7 +65,10 @@ bool accepts(Dnd& w, const QList<QUrl>& urls, bool drop = false) {
 
 class TWindow : public QObject {
   Q_OBJECT
+  QTemporaryDir cfg_;
+
 private slots:
+  void initTestCase() { qputenv("XDG_CONFIG_HOME", cfg_.path().toUtf8()); }
   void loadFixture() {
     MainWindow w;
     w.resize(1200, 800);
@@ -237,17 +250,17 @@ private slots:
     QString d = w.details();
     QVERIFY(d.startsWith(QStringLiteral("<b>frame_buffer : blk_mem_gen_1</b><br>Instancia: top.vhd:175<br>Componente: top.vhd:58<br>")));
     QVERIFY(d.contains(QStringLiteral("<b>IP</b> xilinx.com:ip:blk_mem_gen:8.4")));
-    QCOMPARE(d.count(QStringLiteral("CONFIG.")), 12);
-    QVERIFY(d.contains(QStringLiteral("in addra : STD_LOGIC_VECTOR(18 DOWNTO 0) [19]")));
+    QCOMPARE(d.section(QStringLiteral("<b>Puertos</b>"), 0, 0).count(QStringLiteral("<tr>")), 1 + 12);
+    QVERIFY(d.contains(cells({"in", "addra", "STD_LOGIC_VECTOR(18 DOWNTO 0)", "19"})));
     v->select(2);
     d = w.details();
     QVERIFY(d.contains(QStringLiteral("Entidad: rtl/sseg/sseg_controller.vhd:")));
-    QVERIFY(d.contains(QStringLiteral("<b>Generics</b><br>clk_freq = ")));
-    QVERIFY(d.contains(QStringLiteral("out sseg_o : STD_LOGIC_VECTOR(6 DOWNTO 0) [7]")));
+    QVERIFY(d.contains(QStringLiteral("<b>Generics</b>") + tbl + cells({"<b>Nombre</b>", "<b>Valor</b>"}) + QStringLiteral("<tr><td>clk_freq</td><td>")));
+    QVERIFY(d.contains(cells({"out", "sseg_o", "STD_LOGIC_VECTOR(6 DOWNTO 0)", "7"})));
     w.enter(2);
     QVERIFY(w.details().isEmpty());
     v->select(2);
-    QVERIFY(w.details().contains(QStringLiteral("clk_freq = clk_freq")));
+    QVERIFY(w.details().contains(cells({"clk_freq", "clk_freq"})));
     v->select(-1);
     QVERIFY(w.details().isEmpty());
     v->select(0);
@@ -260,10 +273,11 @@ private slots:
                                     "k : for i in 0 to 1 generate end generate; end;"}}));
     v->select(0);
     d = w.details();
-    QVERIFY(d.contains(QStringLiteral("A = 7<br>B = 2<br>C = 3<br>")));
+    QVERIFY(d.contains(cells({"A", "7"}) + cells({"B", "2"}) + cells({"C", "3"})));
     v->select(1);
     d = w.details();
-    QVERIFY(d.contains(QStringLiteral("Instancia: a.vhd:4<br><br><b>Puertos</b><br>p<br><br>")));
+    QVERIFY(d.endsWith(QStringLiteral("Instancia: a.vhd:4<br><br><b>Puertos</b>") + tbl + cells({"<b>Sentido</b>", "<b>Nombre</b>", "<b>Tipo</b>", "<b>Ancho</b>"}) + cells({"", "p", "", ""}) +
+                       cells({"", "", "", ""}) + end));
     v->select(2);
     QCOMPARE(w.details(), QStringLiteral("<b>k: for i in 0 to 1</b><br>Instancia: a.vhd:5<br>"));
   }
@@ -282,12 +296,10 @@ private slots:
     QTest::mouseClick(v, Qt::LeftButton, {}, v->view().map(QPoint(s->r.x + s->r.w / 2, s->r.y + s->r.h / 2)));
     QCOMPARE(v->selectedNet(), clk);
     const QString d = w.details();
-    QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Escriben</b><br>puerto clk<br><br><b>Leen</b><br>")));
-    QCOMPARE(d.count(QStringLiteral("<br>")), 5 + 11);
-    QVERIFY(d.contains(QStringLiteral("process.clk<br>")));
-    QVERIFY(d.contains(QStringLiteral("puerto clk<br>")));
-    QVERIFY(d.contains(QStringLiteral("frame_buffer.clka<br>")) && d.contains(QStringLiteral("xclk_pll.clk_in1<br>")));
-    QCOMPARE(d.count(QLatin1Char('.')), 10);
+    QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Escriben</b>") + netHead + cells({"(puerto)", "clk"}) + end + QStringLiteral("<br><b>Leen</b>") + netHead));
+    QCOMPARE(d.count(QStringLiteral("<tr>")), 2 + 1 + 10);
+    QVERIFY(d.contains(cells({"process", "clk"})));
+    QVERIFY(d.contains(cells({"frame_buffer", "clka"})) && d.contains(cells({"xclk_pll", "clk_in1"})));
     w.enter(2);
     QVERIFY(w.details().startsWith(QStringLiteral("<b>Red clk</b>")));
     QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("clk"));
@@ -309,13 +321,15 @@ private slots:
       w.view()->selectNet(static_cast<int>(std::find_if(nets.begin(), nets.end(), [&](const vv::Net& x) { return x.name == n; }) - nets.begin()));
       return w.details();
     };
-    const QString w2 = QStringLiteral("<br><br><b>Leen</b><br>");
-    const QString other = QStringLiteral("<br><b>Inout o sin dirección</b><br>");
-    QCOMPARE(net("i"), QStringLiteral("<b>Red i</b><br><br><b>Escriben</b><br>puerto i") + w2 + QStringLiteral("u1.a<br>&lt;=.i<br>"));
-    QCOMPARE(net("s"), QStringLiteral("<b>Red s</b><br><br><b>Escriben</b><br>u1.y") + w2 + QStringLiteral("&lt;=.s<br>") + other + QStringLiteral("u2.<br>"));
-    QCOMPARE(net("u"), QStringLiteral("<b>Red u</b><br><br><b>Escriben</b><br>ninguno") + w2 + QStringLiteral("ninguno<br>") + other + QStringLiteral("u2.<br>"));
-    QCOMPARE(net("io"), QStringLiteral("<b>Red io</b><br><br><b>Escriben</b><br>ninguno") + w2 + QStringLiteral("ninguno<br>") + other + QStringLiteral("u1.z<br>puerto io<br>"));
-    QCOMPARE(net("b"), QStringLiteral("<b>Red b</b><br><br><b>Escriben</b><br>&lt;=.b") + w2 + QStringLiteral("puerto b<br>"));
+    const auto red = [](const char* n) { return QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b>").arg(QString::fromUtf8(n)); };
+    const QString leen = QStringLiteral("<br><b>Leen</b>");
+    const QString other = QStringLiteral("<br><b>Inout o sin dirección</b>");
+    const QString none = QStringLiteral("<br>ninguno");
+    QCOMPARE(net("i"), red("i") + netHead + cells({"(puerto)", "i"}) + end + leen + netHead + cells({"u1", "a"}) + cells({"&lt;=", "i"}) + end);
+    QCOMPARE(net("s"), red("s") + netHead + cells({"u1", "y"}) + end + leen + netHead + cells({"&lt;=", "s"}) + end + other + netHead + cells({"u2", ""}) + end);
+    QCOMPARE(net("u"), red("u") + none + leen + none + other + netHead + cells({"u2", ""}) + end);
+    QCOMPARE(net("io"), red("io") + none + leen + none + other + netHead + cells({"u1", "z"}) + cells({"(puerto)", "io"}) + end);
+    QCOMPARE(net("b"), red("b") + netHead + cells({"&lt;=", "b"}) + end + leen + netHead + cells({"(puerto)", "b"}) + end);
   }
   void globalWires() {
     MainWindow w;
@@ -360,13 +374,13 @@ private slots:
     };
     v->select(blockNamed("comb"));
     QString t = w.details();
-    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>Máquina de estados</b><br>cur : st<br>Estados: A, B (inicial)<br>A → B si x = '1' and x /= '0'<br>B → A<br>")), qPrintable(t));
+    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>Máquina de estados</b><br>cur : st<br>Estados: A, B (inicial)") + fsmHead + cells({"A", "B", "x = '1' and x /= '0'"}) + cells({"B", "A", ""}) + end), qPrintable(t));
     QVERIFY(!t.contains(QStringLiteral("u : m2")));
     v->select(blockNamed("seq"));
     QVERIFY(w.details().contains(QStringLiteral("cur : st")));
     v->select(blockNamed("two"));
     t = w.details();
-    QVERIFY(t.contains(QStringLiteral("u : m2<br>Estados: P (inicial), Q<br>P → Q<br>Q → P<br>")) && !t.contains(QStringLiteral("cur : st")));
+    QVERIFY(t.contains(QStringLiteral("u : m2<br>Estados: P (inicial), Q") + fsmHead + cells({"P", "Q", ""}) + cells({"Q", "P", ""}) + end) && !t.contains(QStringLiteral("cur : st")));
     v->select(blockNamed("wr"));
     QVERIFY(w.details().contains(QStringLiteral("u : m2")));
     v->select(blockNamed("<="));
@@ -403,9 +417,9 @@ private slots:
     w.enter(1);
     QVERIFY(w.crumbs().endsWith(QStringLiteral("(FSM)")));
     v->select(1);
-    QCOMPARE(w.details(), QStringLiteral("<b>Estado B</b><br><br><b>Sale</b><br>B → C<br><br><b>Llega</b><br>A → B si x = '1'<br>"));
+    QCOMPARE(w.details(), QStringLiteral("<b>Estado B</b><br><br><b>Sale</b>") + fsmHead + cells({"B", "C", ""}) + end + QStringLiteral("<br><b>Llega</b>") + fsmHead + cells({"A", "B", "x = '1'"}) + end);
     v->select(3);
-    QCOMPARE(w.details(), QStringLiteral("<b>Estado others</b><br><br><b>Sale</b><br>others → A<br><br><b>Llega</b><br>"));
+    QCOMPARE(w.details(), QStringLiteral("<b>Estado others</b><br><br><b>Sale</b>") + fsmHead + cells({"others", "A", ""}) + end + QStringLiteral("<br><b>Llega</b><br>ninguna"));
     w.back();
     QCOMPARE(w.crumbs(), top);
     w.forward();

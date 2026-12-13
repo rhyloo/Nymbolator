@@ -458,10 +458,20 @@ QString MainWindow::crumbs() const {
 
 namespace {
 
-QString portLine(const vv::Port& p) {
+QString row(const QStringList& cells) {
+  QString r = QStringLiteral("<tr>");
+  for (const auto& c : cells) r += QStringLiteral("<td>") + c + QStringLiteral("</td>");
+  return r + QStringLiteral("</tr>");
+}
+
+QString table(QStringList head, const QString& rows) {
+  for (auto& h : head) h = QStringLiteral("<b>") + h + QStringLiteral("</b>");
+  return QStringLiteral("<table cellspacing=\"0\" cellpadding=\"2\">") + row(head) + rows + QStringLiteral("</table>");
+}
+
+QString portRow(const vv::Port& p) {
   static constexpr std::array<const char*, 5> dirs{"in", "out", "inout", "buffer", "linkage"};
-  return QStringLiteral("%1 %2 : %3").arg(QString::fromLatin1(dirs.at(static_cast<std::size_t>(p.dir))), qs(p.name).toHtmlEscaped(), qs(p.type).toHtmlEscaped()) +
-         (p.width > 0 ? QStringLiteral(" [%1]").arg(p.width) : QString());
+  return row({QString::fromLatin1(dirs.at(static_cast<std::size_t>(p.dir))), qs(p.name).toHtmlEscaped(), qs(p.type).toHtmlEscaped(), p.width > 0 ? QString::number(p.width) : QString()});
 }
 
 QString genericValue(const vv::Instance& i, const vv::Port& g, std::size_t k) {
@@ -483,9 +493,10 @@ bool touches(const vv::Arch& arch, const vv::Fsm& m, const vv::Logic& l) {
   return std::any_of(l.reads.begin(), l.reads.end(), mine) || std::any_of(l.writes.begin(), l.writes.end(), mine);
 }
 
-QString transText(const vv::Trans& tr) {
-  return (qs(tr.from) + QStringLiteral(" → ") + qs(tr.to) + (tr.cond.empty() ? QString() : QStringLiteral(" si ") + QString::fromStdString(tr.cond))).toHtmlEscaped() +
-         QStringLiteral("<br>");
+QString transRow(const vv::Trans& tr) { return row({qs(tr.from).toHtmlEscaped(), qs(tr.to).toHtmlEscaped(), QString::fromStdString(tr.cond).toHtmlEscaped()}); }
+
+QString transTable(const QString& rows) {
+  return rows.isEmpty() ? QStringLiteral("<br>ninguna") : table({QStringLiteral("Desde"), QStringLiteral("Hasta"), QStringLiteral("Condición")}, rows);
 }
 
 QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logic& l) {
@@ -494,8 +505,9 @@ QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logi
     if (!touches(arch, m, l)) continue;
     QStringList states;
     for (const auto s : m.states) states << qs(s) + (s == m.init ? QStringLiteral(" (inicial)") : QString());
-    t += QStringLiteral("<br><br><b>Máquina de estados</b><br>%1 : %2<br>Estados: %3<br>").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", ")));
-    for (const auto& tr : m.trans) t += transText(tr);
+    QString rows;
+    for (const auto& tr : m.trans) rows += transRow(tr);
+    t += QStringLiteral("<br><br><b>Máquina de estados</b><br>%1 : %2<br>Estados: %3").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", "))) + transTable(rows);
   }
   return t;
 }
@@ -515,10 +527,10 @@ void MainWindow::showDetails(int block) {
     QString out;
     QString in;
     for (const auto& tr : machine_.trans) {
-      if (vv::ci_equal(tr.from, x)) out += transText(tr);
-      if (vv::ci_equal(tr.to, x)) in += transText(tr);
+      if (vv::ci_equal(tr.from, x)) out += transRow(tr);
+      if (vv::ci_equal(tr.to, x)) in += transRow(tr);
     }
-    details_->setText(QStringLiteral("<b>Estado %1</b><br><br><b>Sale</b><br>%2<br><b>Llega</b><br>%3").arg(QString::fromStdString(x).toHtmlEscaped(), out, in));
+    details_->setText(QStringLiteral("<b>Estado %1</b><br><br><b>Sale</b>%2<br><b>Llega</b>%3").arg(QString::fromStdString(x).toHtmlEscaped(), transTable(out), transTable(in)));
     return;
   }
   showCode({file, b.logic ? b.logic->off : b.inst->off}, true);
@@ -546,9 +558,9 @@ void MainWindow::showDetails(int block) {
   if (b.bind.ent >= 0) {
     const vv::Entity& e = ast.entities[b.bind.ent];
     t += QStringLiteral("Entidad: %1<br>").arg(qs(project_->where(e.file, e.off)));
-    if (!e.generics.empty()) t += QStringLiteral("<br><b>Generics</b><br>");
-    for (std::size_t k = 0; k < e.generics.size(); ++k)
-      t += QStringLiteral("%1 = %2<br>").arg(qs(e.generics[k].name), genericValue(*b.inst, e.generics[k], k).toHtmlEscaped());
+    QString rows;
+    for (std::size_t k = 0; k < e.generics.size(); ++k) rows += row({qs(e.generics[k].name), genericValue(*b.inst, e.generics[k], k).toHtmlEscaped()});
+    if (!rows.isEmpty()) t += QStringLiteral("<br><b>Generics</b>") + table({QStringLiteral("Nombre"), QStringLiteral("Valor")}, rows);
     ports = &e.ports;
   } else if (b.bind.comp) {
     t += QStringLiteral("Componente: %1<br>").arg(qs(project_->where(file, b.bind.comp->off)));
@@ -556,15 +568,18 @@ void MainWindow::showDetails(int block) {
   }
   if (b.bind.ip) {
     const vv::Ip& ip = *b.bind.ip;
-    t += QStringLiteral("<br><b>IP</b> %1:%2:%3:%4<br>").arg(qs(ip.vendor), qs(ip.library), qs(ip.ipName), qs(ip.version));
-    for (const auto& [k, v] : ip.params) t += QStringLiteral("CONFIG.%1 = %2<br>").arg(qs(k), qs(v).toHtmlEscaped());
+    t += QStringLiteral("<br><b>IP</b> %1:%2:%3:%4").arg(qs(ip.vendor), qs(ip.library), qs(ip.ipName), qs(ip.version));
+    QString rows;
+    for (const auto& [k, v] : ip.params) rows += row({qs(k), qs(v).toHtmlEscaped()});
+    t += table({QStringLiteral("Parámetro"), QStringLiteral("Valor")}, rows);
   }
-  if (b.kind != vv::BlockKind::Group) t += QStringLiteral("<br><b>Puertos</b><br>");
+  QString rows;
   if (ports) {
-    for (const auto& p : *ports) t += portLine(p) + QStringLiteral("<br>");
+    for (const auto& p : *ports) rows += portRow(p);
   } else {
-    for (const auto& p : b.pins) t += qs(p.name).toHtmlEscaped() + QStringLiteral("<br>");
+    for (const auto& p : b.pins) rows += row({QString(), qs(p.name).toHtmlEscaped(), QString(), QString()});
   }
+  if (b.kind != vv::BlockKind::Group) t += QStringLiteral("<br><b>Puertos</b>") + table({QStringLiteral("Sentido"), QStringLiteral("Nombre"), QStringLiteral("Tipo"), QStringLiteral("Ancho")}, rows);
   details_->setText(t);
 }
 
@@ -573,16 +588,17 @@ void MainWindow::showNet(int net) {
   for (const auto& e : level_.nets[net].ends) {
     const bool port = e.block < 0;
     const vv::Pin& p = port ? level_.ports[e.pin] : level_.blocks[e.block].pins[e.pin];
-    const QString end = port ? QStringLiteral("puerto ") + qs(p.name) : QString::fromStdString(level_.blocks[e.block].name()) + QLatin1Char('.') + qs(p.name);
+    const QString owner = port ? QStringLiteral("(puerto)") : QString::fromStdString(level_.blocks[e.block].name());
     qsizetype k = 2;
     if (p.dir == vv::Dir::In) k = port ? 0 : 1;
     if (p.dir == vv::Dir::Out || p.dir == vv::Dir::Buffer) k = port ? 1 : 0;
-    part[k] += end.toHtmlEscaped() + QStringLiteral("<br>");
+    part[k] += row({owner.toHtmlEscaped(), qs(p.name).toHtmlEscaped()});
   }
-  for (qsizetype k = 0; k < 2; ++k)
-    if (part[k].isEmpty()) part[k] = QStringLiteral("ninguno<br>");
-  QString t = QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b><br>%2<br><b>Leen</b><br>%3").arg(view_->netName(net).toHtmlEscaped(), part[0], part[1]);
-  if (!part[2].isEmpty()) t += QStringLiteral("<br><b>Inout o sin dirección</b><br>") + part[2];
+  const bool other = !part[2].isEmpty();
+  const QStringList head{QStringLiteral("Bloque"), QStringLiteral("Pin")};
+  for (qsizetype k = 0; k < 3; ++k) part[k] = part[k].isEmpty() ? QStringLiteral("<br>ninguno") : table(head, part[k]);
+  QString t = QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b>%2<br><b>Leen</b>%3").arg(view_->netName(net).toHtmlEscaped(), part[0], part[1]);
+  if (other) t += QStringLiteral("<br><b>Inout o sin dirección</b>") + part[2];
   details_->setText(t);
 }
 
