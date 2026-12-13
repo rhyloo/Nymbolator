@@ -16,7 +16,8 @@ class MainWindow : public QMainWindow {
   Q_OBJECT
 public:
   MainWindow();
-  void load(const QString& path);
+  void load(const QString& path, const QStringList& keep = {});
+  void reload();
   void setTop(int ent);
   [[nodiscard]] const vv::Design& design() const { return design_; }
   [[nodiscard]] const vv::Level& level() const { return level_; }
@@ -53,6 +54,7 @@ private:
   void goTo(const QVariantList& path, bool enterLast);
   void findNext();
 
+  QString path_;
   std::unique_ptr<vv::Project> project_;
   vv::Design design_;
   vv::Level level_;

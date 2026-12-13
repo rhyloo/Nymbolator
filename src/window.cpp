@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include <algorithm>
 #include <array>
 #include <QComboBox>
 #include <QDragEnterEvent>
@@ -69,6 +70,7 @@ MainWindow::MainWindow()
   connect(new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Left), this), &QShortcut::activated, this, &MainWindow::back);
   connect(new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Right), this), &QShortcut::activated, this, &MainWindow::forward);
   connect(new QShortcut(QKeySequence(Qt::Key_Backspace), this), &QShortcut::activated, this, &MainWindow::up);
+  connect(new QShortcut(QKeySequence::Refresh, this), &QShortcut::activated, this, &MainWindow::reload);
   statusBar()->addPermanentWidget(warnings_);
   warnings_->hide();
   QToolBar* tb = addToolBar(QStringLiteral("principal"));
@@ -135,7 +137,7 @@ void MainWindow::openDialog(bool folder) {
   d->setAttribute(Qt::WA_DeleteOnClose);
   d->setFileMode(folder ? QFileDialog::Directory : QFileDialog::ExistingFile);
   if (!folder) d->setNameFilter(QStringLiteral("VHDL (*.vhd *.vhdl)"));
-  connect(d, &QFileDialog::fileSelected, this, &MainWindow::load);
+  connect(d, &QFileDialog::fileSelected, this, [this](const QString& f) { load(f); });
   d->open();
 }
 
@@ -157,7 +159,8 @@ void MainWindow::dropEvent(QDropEvent* e) {
   load(e->mimeData()->urls()[0].toLocalFile());
 }
 
-void MainWindow::load(const QString& path) {
+void MainWindow::load(const QString& path, const QStringList& keep) {
+  path_ = path;
   view_->setContent(nullptr, {}, {});
   tree_->clear();
   history_.clear();
@@ -176,6 +179,16 @@ void MainWindow::load(const QString& path) {
   if (!design_.proposed.empty() && !design_.testbenches.empty()) tops_->insertSeparator(tops_->count());
   for (const int e : design_.testbenches) tops_->addItem(qs(project_->ast.entities[e].name), e);
   tops_->setCurrentIndex(-1);
+  const int kept = keep.isEmpty() ? -1 : design_.find(keep.front().toStdString());
+  if (kept >= 0 && design_.defaultArch(kept) >= 0) {
+    setTop(kept);
+    for (qsizetype i = 1; i < keep.size(); ++i) {
+      const auto it = std::find_if(level_.blocks.begin(), level_.blocks.end(), [&](const vv::Block& b) { return b.enterable() && qs(b.inst->label) == keep[i]; });
+      if (it == level_.blocks.end()) break;
+      enter(static_cast<int>(it - level_.blocks.begin()));
+    }
+    return;
+  }
   if (design_.top >= 0) {
     setTop(design_.top);
     return;
@@ -363,6 +376,14 @@ void MainWindow::goTo(const QVariantList& path, bool enterLast) {
   const auto entered = static_cast<qsizetype>(p.size()) - 1;
   navigate(std::move(p));
   if (entered < path.size()) view_->select(path.back().toInt());
+}
+
+void MainWindow::reload() {
+  if (path_.isEmpty()) return;
+  QStringList keep;
+  if (!history_.empty())
+    for (const Step& st : history_[at_]) keep << st.name;
+  load(path_, keep);
 }
 
 void MainWindow::back() {

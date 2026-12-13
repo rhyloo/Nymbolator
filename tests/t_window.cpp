@@ -367,6 +367,53 @@ private slots:
     QTest::keyClick(f, Qt::Key_Return);
     QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
   }
+  void reload() {
+    MainWindow w;
+    w.show();
+    w.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&w));
+    QTest::keyClick(&w, Qt::Key_F5);
+    QCOMPARE(w.level().ent, -1);
+    QTemporaryDir d;
+    const auto src = [](const char* top, const char* inner) {
+      return QStringLiteral("entity %1 is port (s : in bit); end; architecture r of %1 is begin x : entity work.none port map (s); u : entity work.m port map (s); end;\n"
+                            "entity m is port (a : in bit); end; architecture r of m is begin %2 : entity work.l port map (a); end;\n"
+                            "entity l is port (a : in bit); end; architecture r of l is begin end;\n")
+          .arg(QString::fromLatin1(top), QString::fromLatin1(inner))
+          .toStdString();
+    };
+    const QString path = tmpProject(d, {{"a.vhd", src("t", "v").c_str()}});
+    w.load(path);
+    w.enter(1);
+    w.enter(0);
+    QCOMPARE(w.level().ent, w.design().find("l"));
+    QTest::keyClick(&w, Qt::Key_F5);
+    QCOMPARE(w.level().ent, w.design().find("l"));
+    QCOMPARE(w.crumbs(), QStringLiteral("<a href=\"0\">t</a> / <a href=\"1\">u</a> / v"));
+    tmpProject(d, {{"a.vhd", src("t", "k").c_str()}});
+    QTest::keyClick(&w, Qt::Key_F5);
+    QCOMPARE(w.crumbs(), QStringLiteral("<a href=\"0\">t</a> / u"));
+    tmpProject(d, {{"a.vhd", src("t2", "k").c_str()}});
+    QTest::keyClick(&w, Qt::Key_F5);
+    QCOMPARE(w.crumbs(), QStringLiteral("t2"));
+    tmpProject(d, {{"a.vhd", "entity t2 is port (s : in bit); end; entity m is port (a : in bit); end; architecture r of m is begin v : entity work.l port map (a); end;\n"
+                           "entity l is port (a : in bit); end; architecture r of l is begin end;"}});
+    QTest::keyClick(&w, Qt::Key_F5);
+    QCOMPARE(w.crumbs(), QStringLiteral("m"));
+    QTemporaryDir e;
+    w.load(tmpProject(e, {{"a.vhd", "entity b is port (a : in bit); end; architecture r of b is begin end; entity a is port (a : in bit); end; architecture r of a is begin end;"}}));
+    w.findChild<QInputDialog*>()->reject();
+    QTRY_VERIFY(w.findChild<QInputDialog*>() == nullptr);
+    w.reload();
+    auto* dlg = w.findChild<QInputDialog*>();
+    QVERIFY(dlg);
+    Q_EMIT dlg->textValueSelected(QStringLiteral("b"));
+    dlg->reject();
+    QTRY_VERIFY(w.findChild<QInputDialog*>() == nullptr);
+    w.reload();
+    QVERIFY(w.findChild<QInputDialog*>() == nullptr);
+    QCOMPARE(w.level().ent, w.design().find("b"));
+  }
   void hierarchyTree() {
     MainWindow w;
     w.resize(1400, 800);
