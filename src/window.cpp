@@ -1,4 +1,5 @@
 #include "window.hpp"
+#include "palette.hpp"
 #include <algorithm>
 #include <array>
 #include <QComboBox>
@@ -7,14 +8,17 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemWatcher>
+#include <QFontDatabase>
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPlainTextEdit>
 #include <QStatusBar>
 #include <QScrollArea>
 #include <QShortcut>
 #include <QSplitter>
+#include <QTextBlock>
 #include <QTimer>
 #include <QToolBar>
 #include <QTreeWidget>
@@ -30,7 +34,7 @@ constexpr int reloadDelay = 300;
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), watch_(new QFileSystemWatcher(this)) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget), find_(new QLineEdit), watch_(new QFileSystemWatcher(this)), code_(new QPlainTextEdit) {
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
@@ -52,9 +56,16 @@ MainWindow::MainWindow()
   details_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   details_->setContentsMargins(vv::geo::pad, vv::geo::pad, vv::geo::pad, vv::geo::pad);
   tree_->setHeaderHidden(true);
+  code_->setObjectName(QStringLiteral("code"));
+  code_->setReadOnly(true);
+  code_->setLineWrapMode(QPlainTextEdit::NoWrap);
+  code_->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+  auto* right = new QSplitter(Qt::Vertical);
+  right->addWidget(scroll);
+  right->addWidget(code_);
   split->addWidget(tree_);
   split->addWidget(left);
-  split->addWidget(scroll);
+  split->addWidget(right);
   split->setStretchFactor(1, 1);
   split->setSizes({treeWidth, viewWidth, panelWidth});
   connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), false); });
@@ -187,6 +198,8 @@ void MainWindow::load(const QString& path, const QStringList& keep) {
   view_->setContent(nullptr, {}, {});
   export_->setEnabled(false);
   tree_->clear();
+  code_->clear();
+  codeFile_ = -1;
   history_.clear();
   at_ = 0;
   crumbs_->clear();
@@ -259,6 +272,12 @@ void MainWindow::showLevel() {
   view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
   crumbs_->setText(crumbs());
   export_->setEnabled(true);
+  if (level_.arch >= 0) {
+    const vv::Arch& arch = project_->ast.archs[level_.arch];
+    showCode({arch.file, arch.off}, false);
+  } else {
+    showCode({e.file, e.off}, false);
+  }
   details_->clear();
   hit_ = -1;
   QVariantList idx;
@@ -304,6 +323,7 @@ void MainWindow::showDetails(int block) {
   const vv::Block& b = level_.blocks[block];
   const auto& ast = project_->ast;
   const std::uint32_t file = ast.archs[level_.arch].file;
+  showCode({file, b.logic ? b.logic->off : b.inst->off}, true);
   if (b.logic) {
     const vv::Arch& arch = ast.archs[level_.arch];
     const auto& ports = ast.entities[level_.ent].ports;
@@ -413,6 +433,26 @@ void MainWindow::goTo(const QVariantList& path, bool enterLast) {
 
 void MainWindow::start(const QStringList& args) {
   if (args.size() > 1) load(args[1]);
+}
+
+void MainWindow::showCode(Where at, bool mark) {
+  const vv::SourceFile& f = project_->files[at.file];
+  if (codeFile_ != at.file) {
+    code_->setPlainText(qs(f.text));
+    codeFile_ = at.file;
+  }
+  QTextCursor c(code_->document()->findBlockByNumber(static_cast<int>(f.lines.line(at.off)) - 1));
+  code_->setTextCursor(c);
+  code_->centerCursor();
+  QList<QTextEdit::ExtraSelection> sel;
+  if (mark) {
+    QTextEdit::ExtraSelection x;
+    x.cursor = c;
+    x.format.setBackground(QColor::fromRgb(static_cast<QRgb>(vv::pal::blockHead)));
+    x.format.setProperty(QTextFormat::FullWidthSelection, true);
+    sel << x;
+  }
+  code_->setExtraSelections(sel);
 }
 
 void MainWindow::reload() {

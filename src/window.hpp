@@ -11,6 +11,7 @@ class QFileSystemWatcher;
 class QLabel;
 class QLineEdit;
 class QMimeData;
+class QPlainTextEdit;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -59,6 +60,10 @@ private:
   void addLevel(QTreeWidgetItem* item, const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack);
   void goTo(const QVariantList& path, bool enterLast);
   void findNext();
+  struct Where {
+    std::uint32_t file, off;
+  };
+  void showCode(Where at, bool mark);
 
   QString path_;
   std::unique_ptr<vv::Project> project_;
@@ -76,5 +81,7 @@ private:
   QLineEdit* find_;
   QAction* export_ = nullptr;
   QFileSystemWatcher* watch_;
+  QPlainTextEdit* code_;
+  qint64 codeFile_ = -1;
   int hit_ = -1;
 };

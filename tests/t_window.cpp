@@ -7,6 +7,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMimeData>
+#include <QPlainTextEdit>
+#include <QTextBlock>
 #include <QStatusBar>
 #include <QSignalSpy>
 #include <QtTest>
@@ -479,6 +481,53 @@ private slots:
     w.load(tmpProject(e, {{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end;"}}));
     w.findChild<QInputDialog*>()->reject();
     QVERIFY(!a->isEnabled());
+  }
+  void codePanel() {
+    MainWindow w;
+    w.resize(1400, 800);
+    w.show();
+    auto* c = w.findChild<QPlainTextEdit*>(QStringLiteral("code"));
+    QVERIFY(c && c->isReadOnly() && c->toPlainText().isEmpty());
+    const auto line = [&] { return c->textCursor().blockNumber() + 1; };
+    w.load(QStringLiteral(VV_FIXTURE));
+    QFile top(QStringLiteral(VV_FIXTURE "/top.vhd"));
+    QVERIFY(top.open(QIODevice::ReadOnly));
+    QCOMPARE(c->toPlainText(), QString::fromUtf8(top.readAll()));
+    QCOMPARE(line(), 32);
+    QVERIFY(c->extraSelections().isEmpty());
+    int cfg = 0;
+    while (w.level().blocks[cfg].label != "ov7670_configuration : ov7670_configuration") ++cfg;
+    w.view()->select(cfg);
+    QCOMPARE(line(), 153);
+    QCOMPARE(c->extraSelections().size(), 1);
+    int lg = 0;
+    while (w.level().blocks[lg].kind != vv::BlockKind::Logic) ++lg;
+    w.view()->select(lg);
+    const vv::Project& p = *w.design().p;
+    QCOMPARE(line(), static_cast<int>(p.files[p.ast.archs[w.level().arch].file].lines.line(w.level().blocks[lg].logic->off)));
+    const int at = line();
+    w.view()->selectNet(0);
+    w.view()->select(-1);
+    QCOMPARE(line(), at);
+    QCOMPARE(c->extraSelections().size(), 1);
+    w.enter(cfg);
+    QVERIFY(c->toPlainText().contains(QStringLiteral("ARCHITECTURE Behavioral OF ov7670_configuration")));
+    QCOMPARE(line(), 22);
+    QVERIFY(c->extraSelections().isEmpty());
+    w.back();
+    QCOMPARE(line(), 32);
+    w.load(QStringLiteral(VV_STRESS));
+    int g = 0;
+    while (w.level().blocks[g].kind != vv::BlockKind::Group) ++g;
+    w.view()->select(g);
+    QVERIFY(c->textCursor().block().text().trimmed().startsWith(QStringLiteral("stages : for")));
+    QTemporaryDir e;
+    w.load(tmpProject(e, {{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end;"}}));
+    w.findChild<QInputDialog*>()->reject();
+    QVERIFY(c->toPlainText().isEmpty());
+    QTemporaryDir f;
+    w.load(tmpProject(f, {{"a.vhd", "-- x\n\nentity t is port (a : in bit); end;"}}));
+    QCOMPARE(line(), 3);
   }
   void hierarchyTree() {
     MainWindow w;
