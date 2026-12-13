@@ -25,7 +25,7 @@ else()
   message(FATAL_ERROR "VV_FLAVOR desconocido: ${VV_FLAVOR}")
 endif()
 
-set(VV_CORE_SRC src/lexer.cpp src/parser.cpp src/fsm.cpp src/xci.cpp src/loader.cpp src/model.cpp src/layout.cpp src/palette.cpp)
+set(VV_CORE_SRC src/sort.cpp src/lexer.cpp src/parser.cpp src/fsm.cpp src/xci.cpp src/loader.cpp src/model.cpp src/layout.cpp src/palette.cpp)
 add_library(vvcore STATIC ${VV_CORE_SRC})
 target_include_directories(vvcore PUBLIC src)
 target_link_libraries(vvcore PUBLIC Qt6::Core)

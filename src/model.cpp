@@ -1,4 +1,5 @@
 #include "model.hpp"
+#include "sort.hpp"
 #include <algorithm>
 #include <map>
 
@@ -52,7 +53,7 @@ public:
       (bench ? d_.testbenches : d_.proposed).push_back(e);
     }
     if (d_.proposed.empty()) d_.proposed = std::move(duts);
-    std::stable_sort(d_.proposed.begin(), d_.proposed.end(), [&](int a, int b) { return d_.subtree[a] > d_.subtree[b]; });
+    stableSort(d_.proposed, [&](int a, int b) { return d_.subtree[a] > d_.subtree[b]; });
     const auto& pool = d_.proposed.empty() ? d_.testbenches : d_.proposed;
     for (const int e : pool)
       if (d_.subtree[e] == d_.subtree[pool.front()]) d_.tied.push_back(e);
@@ -69,7 +70,7 @@ private:
   void index() {
     const auto& es = p_.ast.entities;
     for (int e = 0; e < static_cast<int>(es.size()); ++e) d_.byName.push_back(e);
-    std::stable_sort(d_.byName.begin(), d_.byName.end(), [&](int a, int b) { return ci_less(es[a].name, es[b].name); });
+    stableSort(d_.byName, [&](int a, int b) { return ci_less(es[a].name, es[b].name); });
     std::vector<int> unique;
     for (const int e : d_.byName) {
       if (!unique.empty() && ci_equal(es[unique.back()].name, es[e].name)) {
@@ -225,7 +226,7 @@ public:
     const Arch& a = p_.ast.archs[arch];
     sigs_ = &a.sigs;
     for (const auto& sg : a.sigs) visible_.push_back(sg.name);
-    std::sort(visible_.begin(), visible_.end(), ci_less);
+    stableSort(visible_, ci_less);
     walk(a.body, -1);
     gather(a.logic, a.body, -1);
     logic();

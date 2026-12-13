@@ -1,4 +1,5 @@
 #include "parser.hpp"
+#include "sort.hpp"
 #include "lexer.hpp"
 #include "text.hpp"
 #include <algorithm>
@@ -526,7 +527,7 @@ private:
     expectKw("begin");
     stmts(a.body, a.logic);
     endUnit();
-    std::sort(a.sigs.begin(), a.sigs.end(), [](const Port& x, const Port& y) { return ci_less(x.name, y.name); });
+    stableSort(a.sigs, [](const Port& x, const Port& y) { return ci_less(x.name, y.name); });
     if (!failed_) ast_.archs.push_back(std::move(a));
   }
   void entity() {

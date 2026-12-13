@@ -1,4 +1,5 @@
 #include "loader.hpp"
+#include "sort.hpp"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -48,7 +49,7 @@ std::vector<Found> walk(const QString& root) {
     return out;
   }
   scan(QDir(root), root, out);
-  std::sort(out.begin(), out.end(), [](const Found& a, const Found& b) { return a.rel < b.rel; });
+  stableSort(out, [](const Found& a, const Found& b) { return a.rel < b.rel; });
   return out;
 }
 

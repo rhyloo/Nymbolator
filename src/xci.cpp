@@ -1,4 +1,5 @@
 #include "xci.hpp"
+#include "sort.hpp"
 #include <algorithm>
 
 namespace vv {
@@ -56,7 +57,7 @@ std::vector<Note> scanXci(std::string_view s, std::uint32_t file, std::vector<Ip
   std::vector<std::string_view> user;
   for (const auto& i : infos)
     if (attr(i.tag, " xilinx:valueSource=\"") == "user") user.push_back(attr(i.tag, " xilinx:referenceId=\""));
-  std::sort(user.begin(), user.end());
+  stableSort(user, std::less<>());
   constexpr std::string_view prefix = "PARAM_VALUE.";
   for (const auto& v : vals) {
     const std::string_view id = attr(v.tag, " spirit:referenceId=\"");

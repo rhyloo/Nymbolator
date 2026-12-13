@@ -1,4 +1,5 @@
 #include "layout.hpp"
+#include "sort.hpp"
 #include <algorithm>
 #include <cctype>
 #include <climits>
@@ -260,7 +261,7 @@ private:
       }
       keys.emplace_back(c > 0 ? s / c : static_cast<double>(i), i);
     }
-    std::stable_sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    stableSort(keys, [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<Elem> row;
     row.reserve(keys.size());
     for (const auto& k : keys) row.push_back(rows_[L][k.second]);
@@ -428,7 +429,7 @@ private:
         if (c < t.lo || c > t.hi) continue;
         keys.emplace_back(t.spanLo[c - t.lo] + t.spanHi[c - t.lo], static_cast<int>(ni));
       }
-      std::sort(keys.begin(), keys.end());
+      stableSort(keys, std::less<>());
       for (std::size_t r = 0; r < keys.size(); ++r) {
         Tree& t = trees_[keys[r].second];
         t.x[c - t.lo] = (chanX_[c] + mL_[c] + track_ * static_cast<int>(r + 1)) | 1;
@@ -616,7 +617,7 @@ private:
       std::vector<std::pair<int, const Seg*>> cands;
       for (const auto& s : g_.segs)
         if (s.net == static_cast<int>(ni) && s.a.y == s.b.y) cands.emplace_back(-std::abs(s.b.x - s.a.x), &s);
-      std::stable_sort(cands.begin(), cands.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      stableSort(cands, [](const auto& a, const auto& b) { return a.first < b.first; });
       const std::string text(net.name);
       const int w = tw(text);
       for (const auto& [len, s] : cands) {
