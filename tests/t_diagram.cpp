@@ -74,6 +74,10 @@ private slots:
     const QPoint ftop = v.view().map(QPoint(f.x + f.w / 2, f.y));
     QVERIFY(near(img, ftop, [](QColor c) { return c.lightness() < 100; }));
     QVERIFY(img.rect().contains(v.view().map(QPoint(f.x, f.y))));
+    const auto& rb = v.geometry().boxes[1];
+    QCOMPARE(img.pixelColor(v.view().map(QPoint(rb.x + rb.w / 2, rb.y + rb.h - 2))), QColor(0xF4, 0xEF, 0xE7));
+    const auto& ra = v.geometry().boxes[0];
+    QCOMPARE(img.pixelColor(v.view().map(QPoint(ra.x + ra.w / 2, ra.y + ra.h - 2))), QColor(Qt::white));
     QSignalSpy sel(&v, &DiagramView::blockSelected);
     QSignalSpy ent(&v, &DiagramView::blockEntered);
     QTest::mouseClick(&v, Qt::LeftButton, {}, centerOf(v, 0));
@@ -193,6 +197,38 @@ private slots:
     QTRY_VERIFY(!QToolTip::isVisible());
     v.setContent(&l, g, QStringLiteral("t"));
     QCOMPARE(v.selectedNet(), -1);
+  }
+  void styles() {
+    DiagramView v;
+    v.resize(400, 400);
+    vv::Level l;
+    l.ports = {pin("a", Dir::In), pin("z", Dir::Out), pin("io", Dir::Inout)};
+    l.nets = {{"b", {}}, {"s", {}}, {{}, {}}, {{}, {}}};
+    vv::Geometry g;
+    g.frame = {0, 0, 100, 100};
+    g.ports = {{0, 20}, {100, 20}, {50, 100}};
+    g.portSides = {vv::Side::Left, vv::Side::Right, vv::Side::Bottom};
+    g.segs = {{{10, 40}, {90, 40}, 0, true, false, false, true}, {{10, 60}, {90, 60}, 1}, {{10, 80}, {40, 80}, 2, false, true, true}, {{60, 80}, {90, 80}, 3, false, true}};
+    v.setContent(&l, g, QStringLiteral("t"));
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    const auto at = [&](double x, double y) { return v.view().map(QPointF(x, y)).toPoint(); };
+    const QImage img = v.grab().toImage();
+    const auto is = [](QRgb want) { return [want](QColor c) { return qAbs(c.red() - qRed(want)) < 12 && qAbs(c.green() - qGreen(want)) < 12 && qAbs(c.blue() - qBlue(want)) < 12; }; };
+    QVERIFY(near(img, at(50, 40), is(0x1F5AA6)));
+    QVERIFY(near(img, at(50, 60), is(0x3D4B5C)));
+    QVERIFY(near(img, at(40, 80) + QPoint(3, 3), is(0xB05A00)));
+    int warn = 0;
+    for (int x = at(62, 80).x(); x < at(88, 80).x(); ++x) warn += static_cast<int>(is(0xB05A00)(img.pixelColor(x, at(62, 80).y())));
+    QVERIFY(warn > 3 && warn < at(88, 80).x() - at(62, 80).x() - 3);
+    const int bus = qRound(3 * v.view().m11());
+    int thick = 0;
+    for (int y = at(50, 36).y(); y < at(50, 44).y(); ++y) thick += static_cast<int>(is(0x1F5AA6)(img.pixelColor(at(50, 40).x(), y)));
+    QVERIFY(thick >= bus - 2);
+    QVERIFY(near(img, at(-12, 20), is(0x2B3440)));
+    QVERIFY(near(img, at(112, 20), is(0x2B3440)));
+    QVERIFY(near(img, at(50, 108), is(0x2B3440)));
+    QVERIFY(!near(img, at(-12, 28), is(0x2B3440)));
   }
   void fitClamps() {
     DiagramView v;

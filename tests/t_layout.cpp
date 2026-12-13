@@ -94,7 +94,10 @@ private slots:
     QVERIFY(g.pinSides[0][4] == vv::Side::Left);
     QVERIFY(find(g, "A", LabelKind::Instance) && find(g, "a", LabelKind::Entity) && find(g, "IP", LabelKind::Ip));
     QVERIFY(find(g, "o [3:0]", LabelKind::Pin) && find(g, "z [3:0]", LabelKind::Port) && find(g, "g: for i in 0 to 1", LabelKind::Group));
-    QCOMPARE(find(g, "n1[3:0]", LabelKind::Slice)->net, 1);
+    const vv::Label* n1 = find(g, "n1[3:0]", LabelKind::Slice);
+    QCOMPARE(n1->net, 1);
+    QVERIFY(n1->r.x + n1->r.w < g.pins[1][0].x && n1->r.x + n1->r.w > g.pins[1][0].x - 3 * vv::geo::pad);
+    QVERIFY(n1->r.y + n1->r.h <= g.pins[1][0].y && n1->r.y + n1->r.h > g.pins[1][0].y - 3 * vv::geo::pad);
     QVERIFY(find(g, "multi[0]", LabelKind::Slice) && find(g, "dup[0]", LabelKind::Slice) && !find(g, "dup[1]", LabelKind::Slice));
     QVERIFY(find(g, "open", LabelKind::Stub) && find(g, "'0'", LabelKind::Stub) && find(g, "lonely[0]", LabelKind::Stub));
     const auto stub = [&](std::string_view t) {
