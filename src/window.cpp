@@ -385,9 +385,16 @@ QString MainWindow::details() const { return details_->text(); }
 void MainWindow::enter(int block) {
   const vv::Block& b = level_.blocks[block];
   if (!b.enterable()) return;
+  std::string_view port;
+  if (view_->selectedNet() >= 0)
+    for (const vv::End& e : level_.nets[view_->selectedNet()].ends)
+      if (e.block == block && port.empty()) port = b.pins[e.pin].name;
   Path p = history_[at_];
   p.push_back({b.bind, qs(b.inst->label), block});
   navigate(std::move(p));
+  if (port.empty()) return;
+  for (std::size_t n = 0; n < level_.nets.size(); ++n)
+    if (vv::ci_equal(level_.nets[n].name, port)) view_->selectNet(static_cast<int>(n));
 }
 
 void MainWindow::buildTree() {
@@ -477,9 +484,18 @@ void MainWindow::forward() {
 
 void MainWindow::up() {
   if (history_.empty() || history_[at_].size() < 2) return;
+  const int sel = view_->selectedNet();
+  const std::string_view name = sel >= 0 ? level_.nets[sel].name : std::string_view();
+  const bool port = std::any_of(level_.ports.begin(), level_.ports.end(), [&](const vv::Pin& x) { return !name.empty() && vv::ci_equal(x.name, name); });
   Path p = history_[at_];
+  const int from = p.back().block;
   p.pop_back();
   navigate(std::move(p));
+  if (!port) return;
+  const auto& pins = level_.blocks[from].pins;
+  for (std::size_t n = 0; n < level_.nets.size(); ++n)
+    for (const vv::End& e : level_.nets[n].ends)
+      if (e.block == from && vv::ci_equal(pins[e.pin].name, name)) view_->selectNet(static_cast<int>(n));
 }
 
 void MainWindow::mousePressEvent(QMouseEvent* e) {

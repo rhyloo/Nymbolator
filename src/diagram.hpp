@@ -2,6 +2,7 @@
 #include "layout.hpp"
 #include <QTransform>
 #include <QWidget>
+#include <utility>
 
 class DiagramView : public QWidget {
   Q_OBJECT
@@ -40,6 +41,7 @@ protected:
 
 private:
   void render(QPainter& p, const QTransform& t, const QRect& area) const;
+  [[nodiscard]] std::pair<int, int> pinAt(QPoint p) const;
   void drawSeg(QPainter& p, const vv::Seg& s, bool hi) const;
   void drawBlock(QPainter& p, int b) const;
   void drawBox(QPainter& p, const vv::Block& k, const QRect& r, bool sel) const;

@@ -279,7 +279,50 @@ private slots:
     QVERIFY(d.contains(QStringLiteral("frame_buffer.clka<br>")) && d.contains(QStringLiteral("xclk_pll.clk_in1<br>")));
     QCOMPARE(d.count(QLatin1Char('.')), 10);
     w.enter(2);
-    QVERIFY(w.details().isEmpty());
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>Red clk</b>")));
+    QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("clk"));
+    w.up();
+    QCOMPARE(v->selectedNet(), clk);
+  }
+  void followSignal() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity leaf is port (a, b : in bit; q : out bit); end; architecture r of leaf is begin end;\n"
+                                     "entity m is port (x : in bit; y : out bit); end;\n"
+                                     "architecture r of m is signal i : bit; begin l : entity work.leaf port map (a => x, b => '1', q => i); y <= i; end;\n"
+                                     "entity t is port (s : in bit; o : out bit); end;\n"
+                                     "architecture r of t is signal z : bit; begin u : entity work.m port map (x => s, y => o);\n"
+                                     "v : entity work.leaf port map (a => s, b => s, q => z); end;"}}));
+    DiagramView* v = w.view();
+    const auto net = [&](std::string_view n) {
+      const auto& ns = w.level().nets;
+      return static_cast<int>(std::find_if(ns.begin(), ns.end(), [&](const vv::Net& x) { return x.name == n; }) - ns.begin());
+    };
+    QCOMPARE(w.level().ent, w.design().find("t"));
+    v->selectNet(net("s"));
+    w.enter(1);
+    QCOMPARE(v->selectedNet(), -1);
+    w.up();
+    v->selectNet(net("s"));
+    w.enter(0);
+    QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("x"));
+    w.up();
+    QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("s"));
+    v->select(-1);
+    w.enter(0);
+    QCOMPARE(v->selectedNet(), -1);
+    const auto& ns = w.level().nets;
+    v->selectNet(static_cast<int>(std::find_if(ns.begin(), ns.end(), [](const vv::Net& x) { return x.name.empty(); }) - ns.begin()));
+    w.up();
+    QCOMPARE(v->selectedNet(), -1);
+    w.enter(0);
+    v->selectNet(net("i"));
+    w.up();
+    QCOMPARE(v->selectedNet(), -1);
+    v->selectNet(net("z"));
+    w.enter(0);
     QCOMPARE(v->selectedNet(), -1);
   }
   void logicPanel() {

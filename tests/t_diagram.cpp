@@ -154,8 +154,11 @@ private slots:
     v.resize(400, 400);
     QSignalSpy ns(&v, &DiagramView::netSelected);
     QSignalSpy bs(&v, &DiagramView::blockSelected);
+    QSignalSpy es(&v, &DiagramView::blockEntered);
     QTest::mouseClick(&v, Qt::LeftButton, {}, QPoint(5, 5));
     QCOMPARE(bs.takeFirst().at(0).toInt(), -1);
+    QTest::mouseDClick(&v, Qt::LeftButton, {}, QPoint(5, 5));
+    QVERIFY(es.isEmpty());
     vv::Level l;
     l.blocks = {blk("A : a", {pin("i", Dir::In)})};
     l.nets = {{"h", {end(0, 0)}}, {{}, {end(0, 0, vv::AssocKind::Expr, "'1'")}}};
@@ -188,6 +191,10 @@ private slots:
     QCOMPARE(bs.takeFirst().at(0).toInt(), -1);
     v.selectNet(1);
     QCOMPARE(v.selected(), -1);
+    QTest::mouseDClick(&v, Qt::LeftButton, {}, at(80, 85));
+    QCOMPARE(v.selectedNet(), 0);
+    QCOMPARE(es.takeLast().at(0).toInt(), 0);
+    v.selectNet(1);
     const QImage img = v.grab().toImage();
     QVERIFY(near(img, at(50, 20), [](QColor c) { return c.green() > 130 && c.red() < 80 && c.blue() > 100; }));
     QVERIFY(near(img, at(20, 50), [](QColor c) { return c.blue() > c.green() + 5 || c.lightness() < 120; }));

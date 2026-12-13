@@ -90,16 +90,21 @@ void DiagramView::selectNet(int net) {
   Q_EMIT netSelected(net);
 }
 
-int DiagramView::netAt(QPoint p) const {
+std::pair<int, int> DiagramView::pinAt(QPoint p) const {
   const QPointF s = view_.inverted().map(QPointF(p));
   const double r = pinHit / view_.m11();
   for (std::size_t n = 0; n < level_->nets.size(); ++n) {
     for (const auto& e : level_->nets[n].ends) {
       const vv::Pt at = e.block < 0 ? geo_.ports[e.pin] : geo_.pins[e.block][e.pin];
-      if (std::hypot(s.x() - at.x, s.y() - at.y) <= r) return static_cast<int>(n);
+      if (std::hypot(s.x() - at.x, s.y() - at.y) <= r) return {static_cast<int>(n), e.block};
     }
   }
-  return segAt(p);
+  return {-1, -1};
+}
+
+int DiagramView::netAt(QPoint p) const {
+  const int n = pinAt(p).first;
+  return n >= 0 ? n : segAt(p);
 }
 
 int DiagramView::segAt(QPoint p) const {
@@ -193,7 +198,9 @@ void DiagramView::wheelEvent(QWheelEvent* e) {
 }
 
 void DiagramView::mouseDoubleClickEvent(QMouseEvent* e) {
-  const int b = blockAt(e->position().toPoint());
+  const auto [net, owner] = level_ ? pinAt(e->position().toPoint()) : std::pair{-1, -1};
+  if (owner >= 0) selectNet(net);
+  const int b = owner >= 0 ? owner : blockAt(e->position().toPoint());
   if (b >= 0) Q_EMIT blockEntered(b);
 }
 
