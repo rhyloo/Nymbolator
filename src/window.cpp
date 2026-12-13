@@ -19,6 +19,10 @@
 
 namespace {
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
+constexpr int treeWidth = 240;
+constexpr int viewWidth = 1000;
+constexpr int panelWidth = 320;
+constexpr int findWidth = 220;
 }
 
 MainWindow::MainWindow()
@@ -48,6 +52,7 @@ MainWindow::MainWindow()
   split->addWidget(left);
   split->addWidget(scroll);
   split->setStretchFactor(1, 1);
+  split->setSizes({treeWidth, viewWidth, panelWidth});
   connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), false); });
   connect(tree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), true); });
   setCentralWidget(split);
@@ -85,6 +90,7 @@ MainWindow::MainWindow()
   tb->addSeparator();
   tb->addWidget(find_);
   find_->setObjectName(QStringLiteral("find"));
+  find_->setMaximumWidth(findWidth);
   find_->setPlaceholderText(QStringLiteral("Buscar (Ctrl+F)"));
   connect(find_, &QLineEdit::returnPressed, this, &MainWindow::findNext);
   connect(find_, &QLineEdit::textEdited, this, [this] { hit_ = -1; });
