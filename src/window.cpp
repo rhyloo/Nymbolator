@@ -599,6 +599,30 @@ void MainWindow::showNet(int net) {
   for (qsizetype k = 0; k < 3; ++k) part[k] = part[k].isEmpty() ? QStringLiteral("<br>ninguno") : table(head, part[k]);
   QString t = QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b>%2<br><b>Leen</b>%3").arg(view_->netName(net).toHtmlEscaped(), part[0], part[1]);
   if (other) t += QStringLiteral("<br><b>Inout o sin dirección</b>") + part[2];
+  const Path& path = history_[at_];
+  if (path.back().fsm < 0) {
+    std::size_t k = path.size() - 1;
+    std::string_view name = level_.nets[net].name;
+    const auto port = [&](const vv::Port& p) { return vv::ci_equal(p.name, name); };
+    while (k > 0) {
+      const auto& ports = project_->ast.entities[path[k].bind.ent].ports;
+      if (std::none_of(ports.begin(), ports.end(), port)) break;
+      const vv::Level up = vv::buildLevel(design_, path[k - 1].bind);
+      const auto& pins = up.blocks[path[k].block].pins;
+      const auto it = std::find_if(up.nets.begin(), up.nets.end(), [&](const vv::Net& n) {
+        return std::any_of(n.ends.begin(), n.ends.end(), [&](const vv::End& e) { return e.block == path[k].block && e.kind != vv::AssocKind::Open && vv::ci_equal(pins[e.pin].name, name); });
+      });
+      if (it == up.nets.end()) break;
+      name = it->name;
+      --k;
+    }
+    QStringList where;
+    for (std::size_t i = 0; i <= k; ++i) where << path[i].name;
+    const auto hops = vv::trace(design_, path[k].bind, name, where.join(QStringLiteral(" / ")).toStdString());
+    QString rows;
+    for (const auto& h : hops) rows += row({QString::fromStdString(h.where).toHtmlEscaped(), qs(h.net).toHtmlEscaped()});
+    if (hops.size() > 1) t += QStringLiteral("<br><b>Recorrido</b>") + table({QStringLiteral("Nivel"), QStringLiteral("Red")}, rows);
+  }
   details_->setText(t);
 }
 

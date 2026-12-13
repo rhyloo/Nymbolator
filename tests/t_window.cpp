@@ -297,11 +297,14 @@ private slots:
     QCOMPARE(v->selectedNet(), clk);
     const QString d = w.details();
     QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Escriben</b>") + netHead + cells({"(puerto)", "clk"}) + end + QStringLiteral("<br><b>Leen</b>") + netHead));
-    QCOMPARE(d.count(QStringLiteral("<tr>")), 2 + 1 + 10);
+    QCOMPARE(d.section(QStringLiteral("<br><b>Recorrido</b>"), 0, 0).count(QStringLiteral("<tr>")), 2 + 1 + 10);
+    QVERIFY(d.contains(cells({"top", "clk"}) + cells({"top / SSEG_CONTROLLER", "clk"})));
     QVERIFY(d.contains(cells({"process", "clk"})));
     QVERIFY(d.contains(cells({"frame_buffer", "clka"})) && d.contains(cells({"xclk_pll", "clk_in1"})));
+    const auto rec = [](const QString& t) { return t.mid(t.indexOf(QStringLiteral("<br><b>Recorrido</b>"))); };
     w.enter(2);
     QVERIFY(w.details().startsWith(QStringLiteral("<b>Red clk</b>")));
+    QCOMPARE(rec(w.details()), rec(d));
     QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("clk"));
     w.up();
     QCOMPARE(v->selectedNet(), clk);
@@ -330,6 +333,32 @@ private slots:
     QCOMPARE(net("u"), red("u") + none + leen + none + other + netHead + cells({"u2", ""}) + end);
     QCOMPARE(net("io"), red("io") + none + leen + none + other + netHead + cells({"u1", "z"}) + cells({"(puerto)", "io"}) + end);
     QCOMPARE(net("b"), red("b") + netHead + cells({"&lt;=", "b"}) + end + leen + netHead + cells({"(puerto)", "b"}) + end);
+  }
+  void netTrace() {
+    MainWindow w;
+    w.show();
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity leaf is port (a, b : in bit; q : out bit); end; architecture r of leaf is begin end;\n"
+                                    "entity m is port (x : in bit; y : out bit); end;\n"
+                                    "architecture r of m is signal i : bit; begin l : entity work.leaf port map (a => x, b => '1', q => i); y <= i; end;\n"
+                                    "entity t is port (s : in bit; o : out bit); end;\n"
+                                    "architecture r of t is signal z : bit; begin u : entity work.m port map (x => s, y => open);\n"
+                                    "v : entity work.leaf port map (a => s, b => s, q => z); end;"}}));
+    const auto pick = [&](std::string_view n) {
+      const auto& ns = w.level().nets;
+      w.view()->selectNet(static_cast<int>(std::find_if(ns.begin(), ns.end(), [&](const vv::Net& x) { return x.name == n; }) - ns.begin()));
+      const QString t = w.details();
+      const auto at = t.indexOf(QStringLiteral("<br><b>Recorrido</b>"));
+      return at < 0 ? QString() : t.mid(at);
+    };
+    const QString head = QStringLiteral("<br><b>Recorrido</b>") + tbl + cells({"<b>Nivel</b>", "<b>Red</b>"});
+    const QString all = head + cells({"t", "s"}) + cells({"t / u", "x"}) + cells({"t / u / l", "a"}) + cells({"t / v", "a"}) + cells({"t / v", "b"}) + end;
+    QCOMPARE(pick("s"), all);
+    QCOMPARE(pick("z"), head + cells({"t", "z"}) + cells({"t / v", "q"}) + end);
+    w.enter(0);
+    QCOMPARE(pick("x"), all);
+    QCOMPARE(pick("y"), QString());
+    QCOMPARE(pick("i"), head + cells({"t / u", "i"}) + cells({"t / u / l", "q"}) + end);
   }
   void globalWires() {
     MainWindow w;
@@ -420,6 +449,8 @@ private slots:
     QCOMPARE(w.details(), QStringLiteral("<b>Estado B</b><br><br><b>Sale</b>") + fsmHead + cells({"B", "C", ""}) + end + QStringLiteral("<br><b>Llega</b>") + fsmHead + cells({"A", "B", "x = '1'"}) + end);
     v->select(3);
     QCOMPARE(w.details(), QStringLiteral("<b>Estado others</b><br><br><b>Sale</b>") + fsmHead + cells({"others", "A", ""}) + end + QStringLiteral("<br><b>Llega</b><br>ninguna"));
+    w.view()->selectNet(0);
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>Red ")) && !w.details().contains(QStringLiteral("Recorrido")));
     w.back();
     QCOMPARE(w.crumbs(), top);
     w.forward();
