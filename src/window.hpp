@@ -5,6 +5,7 @@
 #include <QVariant>
 #include <memory>
 
+class QAction;
 class QComboBox;
 class QFileSystemWatcher;
 class QLabel;
@@ -73,6 +74,7 @@ private:
   QComboBox* tops_;
   QTreeWidget* tree_;
   QLineEdit* find_;
+  QAction* export_ = nullptr;
   QFileSystemWatcher* watch_;
   int hit_ = -1;
 };

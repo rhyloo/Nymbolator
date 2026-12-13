@@ -93,6 +93,20 @@ MainWindow::MainWindow()
   QAction* fit = tb->addAction(QStringLiteral("Ajustar"), view_, &DiagramView::fit);
   fit->setObjectName(QStringLiteral("fit"));
   fit->setShortcut(QKeySequence(QStringLiteral("Ctrl+0")));
+  export_ = tb->addAction(QStringLiteral("Exportar…"), this, [this] {
+    auto* d = new QFileDialog(this, QStringLiteral("Exportar"));
+    d->setAttribute(Qt::WA_DeleteOnClose);
+    d->setAcceptMode(QFileDialog::AcceptSave);
+    d->setNameFilters({QStringLiteral("PNG (*.png)"), QStringLiteral("PDF (*.pdf)")});
+    d->setDefaultSuffix(QStringLiteral("png"));
+    connect(d, &QFileDialog::fileSelected, this, [this](const QString& f) {
+      statusBar()->showMessage((view_->exportTo(f) ? QStringLiteral("exportado a %1") : QStringLiteral("no se pudo exportar %1")).arg(f));
+    });
+    d->open();
+  });
+  export_->setObjectName(QStringLiteral("export"));
+  export_->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
+  export_->setEnabled(false);
   tb->addSeparator();
   tb->addWidget(new QLabel(QStringLiteral("Top: ")));
   tb->addWidget(tops_);
@@ -171,6 +185,7 @@ void MainWindow::dropEvent(QDropEvent* e) {
 void MainWindow::load(const QString& path, const QStringList& keep) {
   path_ = path;
   view_->setContent(nullptr, {}, {});
+  export_->setEnabled(false);
   tree_->clear();
   history_.clear();
   at_ = 0;
@@ -243,6 +258,7 @@ void MainWindow::showLevel() {
   const vv::Entity& e = project_->ast.entities[level_.ent];
   view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
   crumbs_->setText(crumbs());
+  export_->setEnabled(true);
   details_->clear();
   hit_ = -1;
   QVariantList idx;

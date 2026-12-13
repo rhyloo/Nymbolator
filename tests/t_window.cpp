@@ -448,6 +448,38 @@ private slots:
     w.start({QStringLiteral("vhdlview"), QStringLiteral(VV_FIXTURE)});
     QCOMPARE(w.level().ent, w.design().find("top"));
   }
+  void exportAction() {
+    MainWindow w;
+    w.show();
+    auto* a = w.findChild<QAction*>(QStringLiteral("export"));
+    QVERIFY(a && !a->isEnabled());
+    QCOMPARE(a->shortcut(), QKeySequence(QStringLiteral("Ctrl+E")));
+    w.load(QStringLiteral(VV_FIXTURE));
+    QVERIFY(a->isEnabled());
+    QTemporaryDir d;
+    a->trigger();
+    auto* fd = w.findChild<QFileDialog*>();
+    QVERIFY(fd && fd->acceptMode() == QFileDialog::AcceptSave);
+    QCOMPARE(fd->defaultSuffix(), QStringLiteral("png"));
+    QCOMPARE(fd->nameFilters(), QStringList({QStringLiteral("PNG (*.png)"), QStringLiteral("PDF (*.pdf)")}));
+    const QString ok = d.filePath(QStringLiteral("top.png"));
+    Q_EMIT fd->fileSelected(ok);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("exportado a ") + ok);
+    QVERIFY(QFileInfo::exists(ok));
+    fd->reject();
+    QTRY_VERIFY(w.findChild<QFileDialog*>() == nullptr);
+    a->trigger();
+    fd = w.findChild<QFileDialog*>();
+    const QString bad = d.filePath(QStringLiteral("no/top.png"));
+    Q_EMIT fd->fileSelected(bad);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("no se pudo exportar ") + bad);
+    fd->reject();
+    QTRY_VERIFY(w.findChild<QFileDialog*>() == nullptr);
+    QTemporaryDir e;
+    w.load(tmpProject(e, {{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end;"}}));
+    w.findChild<QInputDialog*>()->reject();
+    QVERIFY(!a->isEnabled());
+  }
   void hierarchyTree() {
     MainWindow w;
     w.resize(1400, 800);
