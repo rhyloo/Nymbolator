@@ -395,6 +395,10 @@ void MainWindow::goTo(const QVariantList& path, bool enterLast) {
   if (entered < path.size()) view_->select(path.back().toInt());
 }
 
+void MainWindow::start(const QStringList& args) {
+  if (args.size() > 1) load(args[1]);
+}
+
 void MainWindow::reload() {
   if (path_.isEmpty()) return;
   QStringList keep;

@@ -19,6 +19,7 @@ public:
   MainWindow();
   void load(const QString& path, const QStringList& keep = {});
   void reload();
+  void start(const QStringList& args);
   void setTop(int ent);
   [[nodiscard]] const vv::Design& design() const { return design_; }
   [[nodiscard]] const vv::Level& level() const { return level_; }

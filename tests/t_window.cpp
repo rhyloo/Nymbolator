@@ -441,6 +441,13 @@ private slots:
     tmpProject(f, {{"c.vhd", two}});
     QTRY_COMPARE(w.level().ports.size(), std::size_t(2));
   }
+  void start() {
+    MainWindow w;
+    w.start({QStringLiteral("vhdlview")});
+    QCOMPARE(w.level().ent, -1);
+    w.start({QStringLiteral("vhdlview"), QStringLiteral(VV_FIXTURE)});
+    QCOMPARE(w.level().ent, w.design().find("top"));
+  }
   void hierarchyTree() {
     MainWindow w;
     w.resize(1400, 800);
