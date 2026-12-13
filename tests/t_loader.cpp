@@ -47,9 +47,9 @@ private slots:
     QCOMPARE(s(p.ips[0].name), std::string("clk"));
     QCOMPARE(p.ips[0].file, 1U);
     QCOMPARE(p.diags.size(), std::size_t(3));
-    QCOMPARE(p.diags[0], std::string("secret.vhd: no es un fichero VHDL legible"));
-    QCOMPARE(p.diags[1], std::string("ip/bad.xci:1: IP sin instanceName"));
-    QCOMPARE(p.diags[2], std::string("sub/A.VHDL:3: carácter no válido"));
+    QCOMPARE(p.diags[0], std::string("secret.vhd: not a readable VHDL file"));
+    QCOMPARE(p.diags[1], std::string("ip/bad.xci:1: IP without instanceName"));
+    QCOMPARE(p.diags[2], std::string("sub/A.VHDL:3: invalid character"));
     QCOMPARE(p.where(4, 0), std::string("z.vhd:1"));
     fs::permissions(r / "secret.vhd", fs::perms::owner_all);
   }
@@ -87,12 +87,12 @@ private slots:
     QVERIFY(p.diags.empty());
     p = vv::loadProject(r / "t.txt");
     QCOMPARE(p.diags.size(), std::size_t(2));
-    QCOMPARE(p.diags[1], std::string("no hay ficheros VHDL"));
+    QCOMPARE(p.diags[1], std::string("no VHDL files found"));
     p = vv::loadProject(r / "nope");
     QCOMPARE(p.diags.size(), std::size_t(2));
     fs::create_directory(r / "empty");
     p = vv::loadProject(r / "empty");
-    QCOMPARE(p.diags, std::vector<std::string>{"no hay ficheros VHDL"});
+    QCOMPARE(p.diags, std::vector<std::string>{"no VHDL files found"});
   }
   void equivalences() {
     QTemporaryDir tmp;

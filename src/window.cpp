@@ -505,7 +505,7 @@ QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logi
   for (const auto& m : vv::machines(arch, ent)) {
     if (!touches(arch, m, l)) continue;
     QStringList states;
-    for (const auto s : m.states) states << qs(s) + (s == m.init ? QStringLiteral(" (inicial)") : QString());
+    for (const auto s : m.states) states << qs(s) + (s == m.init ? QStringLiteral(" (initial)") : QString());
     QString rows;
     for (const auto& tr : m.trans) rows += transRow(tr);
     t += QStringLiteral("<br><br><b>Máquina de estados</b><br>%1 : %2<br>Estados: %3").arg(qs(m.sig), qs(m.type), states.join(QStringLiteral(", "))) + transTable(rows);

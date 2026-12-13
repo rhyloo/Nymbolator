@@ -40,9 +40,9 @@ std::vector<Note> scanXci(std::string_view s, std::uint32_t file, std::vector<Ip
   const auto refs = elems(s, "<spirit:componentRef ", truncated);
   const auto vals = elems(s, "<spirit:configurableElementValue ", truncated);
   const auto infos = elems(s, "<xilinx:configElementInfo ", truncated);
-  if (truncated) notes.push_back({0, "XML truncado"});
+  if (truncated) notes.push_back({0, "truncated XML"});
   if (names.empty()) {
-    notes.push_back({0, "IP sin instanceName"});
+    notes.push_back({0, "IP without instanceName"});
     return notes;
   }
   Ip ip;

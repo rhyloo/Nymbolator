@@ -77,7 +77,7 @@ private slots:
     QCOMPARE(w.level().blocks.size(), std::size_t(9 + 8));
     QVERIFY(!w.view()->geometry().boxes.empty());
     QVERIFY(w.statusBar()->currentMessage().endsWith(QStringLiteral("(+2 más)")));
-    QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("duplicada")));
+    QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("duplicate entity")));
     QLabel* l = warnings(w);
     QVERIFY(l && l->isVisible());
     QCOMPARE(l->text(), QStringLiteral("3 avisos"));
@@ -86,7 +86,7 @@ private slots:
     tmpProject(d, {{"one.vhd", "entity one is port (a : in bit); end; architecture r of one is begin u : entity work.one port map (z => a); end;"}});
     w.load(d.filePath(QStringLiteral("one.vhd")));
     QCOMPARE(w.level().blocks.size(), std::size_t(0));
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("one.vhd:1: instanciación cíclica de one"));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("one.vhd:1: cyclic instantiation of one"));
     w.load(d.filePath(QStringLiteral("one.vhd")));
     QTemporaryDir ok;
     tmpProject(ok, {{"x.vhd", "entity x is port (a : in bit); end;"}});
@@ -95,7 +95,7 @@ private slots:
     QVERIFY(!l->isVisible());
     QTemporaryDir empty;
     w.load(empty.path());
-    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("no hay ficheros VHDL"));
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("no VHDL files found"));
     QVERIFY(w.view()->geometry().boxes.empty());
   }
   void levelWarnings() {
@@ -103,7 +103,7 @@ private slots:
     QTemporaryDir d;
     w.load(tmpProject(d, {{"a.vhd", "entity l is port (a : in bit); end; architecture r of l is begin end;\n"
                                     "entity t is port (a : in bit); end; architecture r of t is begin u : entity work.l port map (q => a); end;"}}));
-    QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("asociación sin puerto q")));
+    QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("association without port q")));
     w.setTop(w.design().find("t"));
     QCOMPARE(warnings(w)->text(), QStringLiteral("1 avisos"));
   }
@@ -411,20 +411,20 @@ private slots:
     };
     v->select(blockNamed("comb"));
     QString t = w.details();
-    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>Máquina de estados</b><br>cur : st<br>Estados: A, B (inicial)") + fsmHead + cells({"A", "B", "x = '1' and x /= '0'"}) + cells({"B", "A", ""}) + end), qPrintable(t));
+    QVERIFY2(t.endsWith(QStringLiteral("<br><br><b>Máquina de estados</b><br>cur : st<br>Estados: A, B (initial)") + fsmHead + cells({"A", "B", "x = '1' and x /= '0'"}) + cells({"B", "A", ""}) + end), qPrintable(t));
     QVERIFY(!t.contains(QStringLiteral("u : m2")));
     v->select(blockNamed("seq"));
     QVERIFY(w.details().contains(QStringLiteral("cur : st")));
     v->select(blockNamed("two"));
     t = w.details();
-    QVERIFY(t.contains(QStringLiteral("u : m2<br>Estados: P (inicial), Q") + fsmHead + cells({"P", "Q", ""}) + cells({"Q", "P", ""}) + end) && !t.contains(QStringLiteral("cur : st")));
+    QVERIFY(t.contains(QStringLiteral("u : m2<br>Estados: P (initial), Q") + fsmHead + cells({"P", "Q", ""}) + cells({"Q", "P", ""}) + end) && !t.contains(QStringLiteral("cur : st")));
     v->select(blockNamed("wr"));
     QVERIFY(w.details().contains(QStringLiteral("u : m2")));
     v->select(blockNamed("<="));
     QVERIFY(!w.details().contains(QStringLiteral("Máquina")));
     w.enter(blockNamed("two"));
     QVERIFY(w.crumbs().endsWith(QStringLiteral(" / two (FSM)")));
-    QCOMPARE(w.level().blocks[0].label, std::string(" : P (inicial)"));
+    QCOMPARE(w.level().blocks[0].label, std::string(" : P (initial)"));
   }
   void fsmLevel() {
     MainWindow w;
@@ -447,7 +447,7 @@ private slots:
     QTest::keyClick(v, Qt::Key_Return);
     QVERIFY(w.crumbs().endsWith(QStringLiteral(" / comb (FSM)")));
     QCOMPARE(w.level().blocks.size(), std::size_t(4));
-    QCOMPARE(w.level().blocks[0].label, std::string(" : A (inicial)"));
+    QCOMPARE(w.level().blocks[0].label, std::string(" : A (initial)"));
     QCOMPARE(w.level().nets.size(), std::size_t(3));
     QCOMPARE(w.level().nets[2].ends.size(), std::size_t(2));
     QCOMPARE(v->geometry().boxes.size(), std::size_t(4));
@@ -674,11 +674,11 @@ private slots:
       w.show();
       auto* c = w.findChild<QComboBox*>(QStringLiteral("theme"));
       QCOMPARE(c->count(), 5);
-      QCOMPARE(c->currentText(), QStringLiteral("Claro"));
+      QCOMPARE(c->currentText(), QStringLiteral("Light"));
       w.load(QStringLiteral(VV_FIXTURE));
       c->setCurrentIndex(1);
       Q_EMIT c->activated(1);
-      QCOMPARE(vv::pal::current().name, std::string("Oscuro"));
+      QCOMPARE(vv::pal::current().name, std::string("Dark"));
       QCOMPARE(QApplication::palette().color(QPalette::Window), QColor::fromRgb(0x1E2228));
       QCOMPARE(QApplication::palette().color(QPalette::Text), QColor::fromRgb(0xE6EDF3));
       QCOMPARE(w.view()->grab().toImage().pixelColor(2, 2), QColor::fromRgb(0x1E2228));
@@ -686,14 +686,14 @@ private slots:
     }
     {
       MainWindow w;
-      QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Oscuro"));
-      QCOMPARE(vv::pal::current().name, std::string("Oscuro"));
+      QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Dark"));
+      QCOMPARE(vv::pal::current().name, std::string("Dark"));
     }
     const QString own = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/temas");
     QDir().mkpath(own);
     QFile f(own + QStringLiteral("/z.ini"));
     QVERIFY(f.open(QIODevice::WriteOnly));
-    f.write("nombre = Mío\nbase = oscuro\nbus = #FF00FF\n");
+    f.write("name = Mío\nbase = dark\nbus = #FF00FF\n");
     f.close();
     {
       MainWindow w;
@@ -707,7 +707,7 @@ private slots:
     QSettings(conf, QSettings::IniFormat).setValue(QStringLiteral("tema"), QStringLiteral("Inexistente"));
     {
       MainWindow w;
-      QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Claro"));
+      QCOMPARE(w.findChild<QComboBox*>(QStringLiteral("theme"))->currentText(), QStringLiteral("Light"));
     }
     QFile::remove(conf);
   }

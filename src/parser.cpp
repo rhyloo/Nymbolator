@@ -62,7 +62,7 @@ private:
     return r;
   }
   void fail(std::string_view what) {
-    if (!failed_) err_ = {toks_[pos_].off, "se esperaba " + std::string(what)};
+    if (!failed_) err_ = {toks_[pos_].off, "expected " + std::string(what)};
     failed_ = true;
   }
   void expectKw(std::string_view k) {
@@ -73,7 +73,7 @@ private:
   }
   std::string_view ident() {
     const Token t = cur();
-    if (t.kind != Tok::Id) fail("un identificador");
+    if (t.kind != Tok::Id) fail("an identifier");
     next();
     return t.text;
   }

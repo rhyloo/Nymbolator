@@ -7,7 +7,7 @@ namespace vv {
 
 namespace {
 
-constexpr std::string_view otherwise = "otro caso";
+constexpr std::string_view otherwise = "others";
 constexpr std::string_view joint = " · ";
 
 void allLogic(const std::vector<Logic>& lg, const std::vector<Stmt>& body, std::vector<const Logic*>& out) {

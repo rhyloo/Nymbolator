@@ -86,7 +86,7 @@ Project loadProject(const std::filesystem::path& root) {
   for (const auto& f : found) {
     QFile in(f.path);
     if (f.kind == Kind::None || !in.open(QIODevice::ReadOnly)) {
-      p.diags.push_back(f.rel + ": no es un fichero VHDL legible");
+      p.diags.push_back(f.rel + ": not a readable VHDL file");
       continue;
     }
     const QByteArray bytes = in.readAll();
@@ -98,7 +98,7 @@ Project loadProject(const std::filesystem::path& root) {
     kinds.push_back(f.kind);
   }
   unique(p.files, kinds);
-  if (std::count(kinds.begin(), kinds.end(), Kind::Vhdl) == 0) p.diags.emplace_back("no hay ficheros VHDL");
+  if (std::count(kinds.begin(), kinds.end(), Kind::Vhdl) == 0) p.diags.emplace_back("no VHDL files found");
   for (std::uint32_t i = 0; i < p.files.size(); ++i) {
     const auto notes = kinds[i] == Kind::Vhdl ? parse(p.files[i].text, i, p.ast) : scanXci(p.files[i].text, i, p.ips);
     for (const auto& n : notes) p.diags.push_back(p.where(i, n.off) + ": " + n.msg);

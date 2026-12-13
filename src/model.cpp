@@ -76,7 +76,7 @@ private:
     std::vector<int> unique;
     for (const int e : d_.byName) {
       if (!unique.empty() && ci_equal(es[unique.back()].name, es[e].name)) {
-        warn(es[e].file, es[e].off, "entidad " + std::string(es[e].name) + " duplicada: se usa esta");
+        warn(es[e].file, es[e].off, "duplicate entity " + std::string(es[e].name) + ": using this one");
         unique.back() = e;
       } else {
         unique.push_back(e);
@@ -88,7 +88,7 @@ private:
     for (int a = 0; a < static_cast<int>(as.size()); ++a) {
       const int e = d_.find(as[a].entity);
       if (e < 0) {
-        warn(as[a].file, as[a].off, "arquitectura " + std::string(as[a].name) + " de una entidad desconocida");
+        warn(as[a].file, as[a].off, "architecture " + std::string(as[a].name) + " of an unknown entity");
       } else {
         d_.archs[e].push_back(a);
       }
@@ -107,7 +107,7 @@ private:
     if (b.ent < 0) {
       const auto c = std::find_if(in.comps.begin(), in.comps.end(), [&](const Component& x) { return ci_equal(x.name, i.target); });
       b.comp = c != in.comps.end() ? &*c : nullptr;
-      if (!b.comp) warn(in.file, i.off, std::string(i.target) + " no tiene fuente ni declaración component");
+      if (!b.comp) warn(in.file, i.off, std::string(i.target) + " has no source and no component declaration");
       const auto ip = std::find_if(p_.ips.begin(), p_.ips.end(), [&](const Ip& x) { return ci_equal(x.name, i.target); });
       b.ip = ip != p_.ips.end() ? &*ip : nullptr;
       return;
@@ -119,7 +119,7 @@ private:
       b.arch = *named;
     } else if (!i.arch.empty() || (as.size() > 1 && !warned_[b.ent])) {
       if (i.arch.empty()) warned_[b.ent] = true;
-      warn(in.file, i.off, std::string(i.target) + ": se usa la última arquitectura analizada");
+      warn(in.file, i.off, std::string(i.target) + ": using the last analysed architecture");
     }
   }
 
@@ -141,7 +141,7 @@ private:
     for (const Instance* i : instances(a)) {
       const int c = d_.binds[i->id].arch;
       const bool cycle = c >= 0 && visiting_[c];
-      if (cycle) warn(p_.ast.archs[a].file, i->off, "instanciación cíclica de " + std::string(i->target));
+      if (cycle) warn(p_.ast.archs[a].file, i->off, "cyclic instantiation of " + std::string(i->target));
       n += 1 + (c >= 0 && !cycle ? size(c) : 0);
     }
     visiting_[a] = false;
@@ -323,7 +323,7 @@ private:
         pin = it != b.pins.end() ? static_cast<int>(it - b.pins.begin()) : -1;
       }
       if (pin < 0) {
-        if (ports) l_.diags.push_back(p_.where(p_.ast.archs[l_.arch].file, i.off) + ": " + std::string(i.label) + ": asociación sin puerto " + std::string(a.formal));
+        if (ports) l_.diags.push_back(p_.where(p_.ast.archs[l_.arch].file, i.off) + ": " + std::string(i.label) + ": association without port " + std::string(a.formal));
         b.pins.push_back({base, Dir::Unknown, false, {}});
         pin = static_cast<int>(b.pins.size()) - 1;
       }
@@ -432,7 +432,7 @@ private:
 Level buildLevel(const Design& d, const Bind& b) { return LevelBuilder(d, b).take(); }
 
 Level stateLevel(const Fsm& m, const Level& parent) {
-  constexpr std::string_view always = "siempre";
+  constexpr std::string_view always = "always";
   Level l;
   l.ent = parent.ent;
   l.arch = parent.arch;
@@ -446,7 +446,7 @@ Level stateLevel(const Fsm& m, const Level& parent) {
   for (const auto n : names) {
     Block b;
     b.kind = BlockKind::Logic;
-    b.label = " : " + std::string(n) + (n == m.init ? " (inicial)" : "");
+    b.label = " : " + std::string(n) + (n == m.init ? " (initial)" : "");
     b.pins.push_back({{}, Dir::In, false, {}});
     l.blocks.push_back(std::move(b));
   }

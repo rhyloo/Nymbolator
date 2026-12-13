@@ -50,10 +50,10 @@ private slots:
     std::vector<vv::Ip> ips;
     auto n = vv::scanXci("<x/>", 0, ips);
     QCOMPARE(n.size(), std::size_t(1));
-    QCOMPARE(n[0].msg, std::string("IP sin instanceName"));
+    QCOMPARE(n[0].msg, std::string("IP without instanceName"));
     n = vv::scanXci("<spirit:instanceName>a</spirit:instanceName><spirit:componentRef spirit:vendor=\"v", 0, ips);
     QCOMPARE(n.size(), std::size_t(1));
-    QCOMPARE(n[0].msg, std::string("XML truncado"));
+    QCOMPARE(n[0].msg, std::string("truncated XML"));
     QCOMPARE(ips.size(), std::size_t(1));
     n = vv::scanXci("<spirit:instanceName>a", 0, ips);
     QVERIFY(n.empty());

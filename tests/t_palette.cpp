@@ -14,8 +14,8 @@ private slots:
   void builtins() {
     QStringList names;
     for (const auto& t : vv::pal::builtins()) names << QString::fromStdString(t.name);
-    QCOMPARE(names, (QStringList{QStringLiteral("Claro"), QStringLiteral("Oscuro"), QStringLiteral("Monokai"), QStringLiteral("KiCad"), QStringLiteral("KiCad oscuro")}));
-    QCOMPARE(vv::pal::current().name, std::string("Claro"));
+    QCOMPARE(names, (QStringList{QStringLiteral("Light"), QStringLiteral("Dark"), QStringLiteral("Monokai"), QStringLiteral("KiCad"), QStringLiteral("KiCad dark")}));
+    QCOMPARE(vv::pal::current().name, std::string("Light"));
     QCOMPARE(vv::pal::current().canvas, 0xF7F8FAU);
   }
   void pairs() {
@@ -52,9 +52,9 @@ private slots:
       QVERIFY(f.open(QIODevice::WriteOnly));
       f.write(text);
     };
-    put("a.ini", "nombre = Mío\nbase = OSCURO\nbus = #FF00FF\nwarn = nope\nxyz = #000000\nhi = #12345\nframe = #+12345\nbit = #GGGGGG\nipText = 1234567\ncomment = #0A0B0C\n");
-    put("b.ini", "base = Inexistente\ncanvas = #010203\n");
-    put("c.txt", "nombre = X\n");
+    put("a.ini", "name = Mío\nbase = DARK\nbus = #FF00FF\nwarn = nope\nxyz = #000000\nhi = #12345\nframe = #+12345\nbit = #GGGGGG\nipText = 1234567\ncomment = #0A0B0C\n");
+    put("b.ini", "base = Missing\ncanvas = #010203\n");
+    put("c.txt", "name = X\n");
     const auto ts = vv::pal::load(d.path().toStdString());
     QCOMPARE(ts.size(), std::size_t(2));
     const auto& dark = vv::pal::builtins()[1];
@@ -74,10 +74,10 @@ private slots:
   }
   void use() {
     vv::pal::use(vv::pal::builtins()[1]);
-    QCOMPARE(vv::pal::current().name, std::string("Oscuro"));
+    QCOMPARE(vv::pal::current().name, std::string("Dark"));
     QCOMPARE(vv::pal::current().canvas, 0x1E2228U);
     vv::pal::use(vv::pal::builtins()[0]);
-    QCOMPARE(vv::pal::current().name, std::string("Claro"));
+    QCOMPARE(vv::pal::current().name, std::string("Light"));
   }
 };
 

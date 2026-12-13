@@ -129,12 +129,12 @@ begin end;)");
     QCOMPARE(s(p.ast.entities[0].name), std::string("b"));
     QCOMPARE(s(p.ast.entities[1].name), std::string("e"));
     QCOMPARE(p.notes.size(), std::size_t(5));
-    QCOMPARE(p.notes[0].msg, std::string("carácter no válido"));
-    QCOMPARE(p.notes[1].msg, std::string("se esperaba is"));
+    QCOMPARE(p.notes[0].msg, std::string("invalid character"));
+    QCOMPARE(p.notes[1].msg, std::string("expected is"));
     QCOMPARE(p.notes[1].off, 9U);
-    QCOMPARE(p.notes[2].msg, std::string("se esperaba :"));
-    QCOMPARE(p.notes[3].msg, std::string("se esperaba ;"));
-    QCOMPARE(p.notes[4].msg, std::string("se esperaba un identificador"));
+    QCOMPARE(p.notes[2].msg, std::string("expected :"));
+    QCOMPARE(p.notes[3].msg, std::string("expected ;"));
+    QCOMPARE(p.notes[4].msg, std::string("expected an identifier"));
   }
 
   void architecture() {

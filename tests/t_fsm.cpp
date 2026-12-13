@@ -64,7 +64,7 @@ end;)",
     QCOMPARE(ms.size(), std::size_t(1));
     QCOMPARE(dump(ms[0]), std::string("actual:estado init=B [A B C ]\n"
                                       "A->B si x = '1'\n"
-                                      "A->A si otro caso\n"
+                                      "A->A si others\n"
                                       "B->C si x = '1' and z = '0'\n"
                                       "C->C si x = '1' and z = '0'\n"
                                       "B->A si x = '0' · z = '1'\n"

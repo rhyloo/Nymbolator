@@ -49,9 +49,9 @@ private slots:
     QCOMPARE(d.subtree[d.find("sccb_master")], 1);
     QVERIFY(std::find(d.proposed.begin(), d.proposed.end(), d.find("vga_testpattern")) == d.proposed.end());
     QCOMPARE(d.diags.size(), std::size_t(3));
-    QVERIFY(d.diags[0].find("entidad blk_mem_axi_tb duplicada") != std::string::npos);
-    QVERIFY(d.diags[1].find("blk_mem_axi_lite_tb.vhd:11: arquitectura sim de una entidad desconocida") != std::string::npos);
-    QVERIFY(d.diags[2].find("vga_own no tiene fuente") != std::string::npos);
+    QVERIFY(d.diags[0].find("duplicate entity blk_mem_axi_tb") != std::string::npos);
+    QVERIFY(d.diags[1].find("blk_mem_axi_lite_tb.vhd:11: architecture sim of an unknown entity") != std::string::npos);
+    QVERIFY(d.diags[2].find("vga_own has no source") != std::string::npos);
     const auto& top = p.ast.archs[d.defaultArch(d.top)];
     std::vector<const vv::Instance*> is;
     vv::collect(top.body, is);
@@ -75,10 +75,10 @@ private slots:
     const auto& d = f.d;
     QCOMPARE(f.name(d.top), std::string("top"));
     QCOMPARE(d.diags.size(), std::size_t(4));
-    QCOMPARE(d.diags[0], std::string("a.vhd:4: arquitectura x de una entidad desconocida"));
-    QCOMPARE(d.diags[1], std::string("a.vhd:7: leaf: se usa la última arquitectura analizada"));
-    QCOMPARE(d.diags[2], std::string("a.vhd:8: leaf: se usa la última arquitectura analizada"));
-    QCOMPARE(d.diags[3], std::string("a.vhd:11: missing no tiene fuente ni declaración component"));
+    QCOMPARE(d.diags[0], std::string("a.vhd:4: architecture x of an unknown entity"));
+    QCOMPARE(d.diags[1], std::string("a.vhd:7: leaf: using the last analysed architecture"));
+    QCOMPARE(d.diags[2], std::string("a.vhd:8: leaf: using the last analysed architecture"));
+    QCOMPARE(d.diags[3], std::string("a.vhd:11: missing has no source and no component declaration"));
     const auto& as = f.p.ast.archs;
     QCOMPARE(s(as[d.binds[0].arch].name), std::string("one"));
     QCOMPARE(s(as[d.binds[1].arch].name), std::string("two"));
@@ -96,8 +96,8 @@ private slots:
                           "entity tb is end; architecture s of tb is begin d : x; end;"}});
     const auto& d = f.d;
     QCOMPARE(d.diags.size(), std::size_t(2));
-    QVERIFY(d.diags[0].find("entidad X duplicada") != std::string::npos);
-    QVERIFY(d.diags[1].find("instanciación cíclica de p") != std::string::npos);
+    QVERIFY(d.diags[0].find("duplicate entity X") != std::string::npos);
+    QVERIFY(d.diags[1].find("cyclic instantiation of p") != std::string::npos);
     QCOMPARE(f.name(d.find("x")), std::string("X"));
     QCOMPARE(d.subtree[d.find("q")], 1);
     QCOMPARE(d.subtree[d.find("p")], 2 + 2);
@@ -213,9 +213,9 @@ private slots:
                           "u1 : entity work.l port map (a);\nu2 : entity work.l port map (a);\nu3 : entity work.l(r1) port map (a);\nu4 : entity work.l port map (a);\n"
                           "u5 : entity work.l(zz) port map (a);\nu6 : entity work.l port map (a);\nv1 : entity work.m port map (a);\nend;"}});
     QCOMPARE(f.d.diags.size(), std::size_t(3));
-    QVERIFY(f.d.diags[0].find("a.vhd:4: l: se usa la última") != std::string::npos);
-    QVERIFY(f.d.diags[1].find("a.vhd:8: l: se usa la última") != std::string::npos);
-    QVERIFY(f.d.diags[2].find("a.vhd:10: m: se usa la última") != std::string::npos);
+    QVERIFY(f.d.diags[0].find("a.vhd:4: l: using the last") != std::string::npos);
+    QVERIFY(f.d.diags[1].find("a.vhd:8: l: using the last") != std::string::npos);
+    QVERIFY(f.d.diags[2].find("a.vhd:10: m: using the last") != std::string::npos);
   }
   void benchOnlyDesigns() {
     const Fx a({{"a.vhd", "entity sum is port (a : in bit); end; architecture r of sum is begin end;\n"
@@ -305,8 +305,8 @@ private slots:
     const int top = d.find("top");
     const vv::Level l = vv::buildLevel(d, d.root(top));
     QCOMPARE(l.diags.size(), std::size_t(2));
-    QVERIFY(l.diags[0].find("u1: asociación sin puerto") != std::string::npos);
-    QVERIFY(l.diags[1].find("u2: asociación sin puerto nope") != std::string::npos);
+    QVERIFY(l.diags[0].find("u1: association without port") != std::string::npos);
+    QVERIFY(l.diags[1].find("u2: association without port nope") != std::string::npos);
     QCOMPARE(l.ports[3].width, std::string("[0:n]"));
     QVERIFY(l.ports[0].width.empty());
     QCOMPARE(l.blocks.size(), std::size_t(9));
@@ -352,7 +352,7 @@ private slots:
     QCOMPARE(marks, std::string("comb+ seq+ other- w+ <=- "));
   }
   void stateLevel() {
-    vv::Fsm m{"s", "st", "B", {"A", "B", "C"}, {{"A", "B", "x = '1'"}, {"A", "A", ""}, {"others", "C", "otro caso"}, {"B", "A", ""}}};
+    vv::Fsm m{"s", "st", "B", {"A", "B", "C"}, {{"A", "B", "x = '1'"}, {"A", "A", ""}, {"others", "C", "others"}, {"B", "A", ""}}};
     vv::Level parent;
     parent.ent = 3;
     parent.arch = 4;
@@ -366,7 +366,7 @@ private slots:
       for (const auto& p : b.pins) got += s(p.name) + (p.dir == vv::Dir::In ? "<" : ">") + ",";
       got += "\n";
     }
-    QCOMPARE(got, std::string(" : B (inicial)|B (inicial):<,siempre>,\n : A|A:<,x = '1'>,siempre>,\n : C|C:<,\n : others|others:<,otro caso>,\n"));
+    QCOMPARE(got, std::string(" : B (initial)|B (initial):<,always>,\n : A|A:<,x = '1'>,always>,\n : C|C:<,\n : others|others:<,others>,\n"));
     std::string nets;
     for (const auto& n : l.nets) {
       nets += s(n.name) + ":";

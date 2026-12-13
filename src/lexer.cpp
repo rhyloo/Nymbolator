@@ -39,7 +39,7 @@ std::vector<Token> lex(std::string_view s, std::vector<LexError>& errs) {
     const Tok k = s[i] == '\\' ? Tok::Id : Tok::Str;
     const std::size_t e = closing(s, i);
     if (e == std::string_view::npos) {
-      errs.push_back({static_cast<std::uint32_t>(b), "literal sin cerrar"});
+      errs.push_back({static_cast<std::uint32_t>(b), "unterminated literal"});
       i = std::min(s.find('\n', b), n);
       return;
     }
@@ -55,7 +55,7 @@ std::vector<Token> lex(std::string_view s, std::vector<LexError>& errs) {
       i = std::min(s.find('\n', i), n);
     } else if (c == '/' && at(i + 1) == '*') {
       const std::size_t e = s.find("*/", i + 2);
-      if (e == std::string_view::npos) errs.push_back({static_cast<std::uint32_t>(b), "comentario sin cerrar"});
+      if (e == std::string_view::npos) errs.push_back({static_cast<std::uint32_t>(b), "unterminated comment"});
       i = std::min(e, n - 2) + 2;
     } else if (alpha(c)) {
       while (word(at(i))) ++i;
@@ -82,7 +82,7 @@ std::vector<Token> lex(std::string_view s, std::vector<LexError>& errs) {
     } else {
       const auto* d = std::find_if(compound.begin(), compound.end(), [&](std::string_view x) { return s.substr(i).starts_with(x); });
       const std::size_t len = d != compound.end() ? d->size() : static_cast<std::size_t>(single.find(c) != std::string_view::npos);
-      if (len == 0) errs.push_back({static_cast<std::uint32_t>(b), "carácter no válido"});
+      if (len == 0) errs.push_back({static_cast<std::uint32_t>(b), "invalid character"});
       i += std::max<std::size_t>(len, 1);
       if (len != 0) push(Tok::Delim, b);
     }
