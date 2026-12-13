@@ -51,6 +51,7 @@ struct Block {
   const Logic* logic = nullptr;
   Bind bind;
   bool fsm = false;
+  bool hidden = false;
   [[nodiscard]] bool enterable() const { return bind.arch >= 0; }
   [[nodiscard]] std::string name() const;
 };
@@ -91,5 +92,6 @@ struct Hop {
 
 std::vector<Hop> trace(const Design& d, const Bind& b, std::string_view net, const std::string& where);
 Level stateLevel(const Fsm& m, const Level& parent);
+Level fold(const Level& l, const std::vector<bool>& open);
 
 }

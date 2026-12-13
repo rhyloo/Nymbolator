@@ -447,6 +447,71 @@ private slots:
     QCOMPARE(run("t"), std::string("top:t|"));
     QCOMPARE(run("nope"), std::string("top:nope|"));
   }
+  void fold() {
+    const Fx x({{"a.vhd", "entity l is port (a : in bit; b : out bit; c : inout bit); end; architecture r of l is begin end;\n"
+                          "entity bf is port (a : in bit; b : buffer bit); end; architecture r of bf is begin end;\n"
+                          "entity t is port (p : in bit; q : out bit); end;\n"
+                          "architecture r of t is signal s, w, m, n, z : bit; begin\n"
+                          "g : for i in 0 to 1 generate\n"
+                          "  u : entity work.l port map (a => p, b => s, c => m);\n"
+                          "  x : entity work.l port map (a => p, b => open, c => open); x2 : entity work.l port map (a => w, b => open, c => open);\n"
+                          "  h : if true generate v : entity work.l port map (a => s, b => w, c => open); f : entity work.bf port map (a => n, b => z); end generate;\n"
+                          "end generate;\n"
+                          "e : if false generate y : entity work.bf port map (a => z, b => n); end generate;\n"
+                          "k : entity work.l port map (a => w, b => q, c => m);\n"
+                          "end;"}});
+    const vv::Level l = vv::buildLevel(x.d, x.d.root(x.d.find("t")));
+    const auto at = [&](const vv::Level& v, const char* n) {
+      const std::string key(n);
+      const auto it = std::find_if(v.blocks.begin(), v.blocks.end(), [&](const vv::Block& b) { return b.label.rfind(key + " :", 0) == 0 || b.label.rfind(key + ":", 0) == 0; });
+      [&] { QVERIFY2(it != v.blocks.end(), n); }();
+      return static_cast<int>(it - v.blocks.begin());
+    };
+    const auto net = [&](const vv::Level& v, const char* n) -> const vv::Net& {
+      return *std::find_if(v.nets.begin(), v.nets.end(), [&](const vv::Net& k) { return k.name == n; });
+    };
+    const auto pins = [](const vv::Block& b) {
+      std::vector<std::string> v;
+      for (const auto& p : b.pins) v.push_back(s(p.name) + "/" + std::to_string(static_cast<int>(p.dir)) + " ");
+      std::sort(v.begin(), v.end());
+      std::string r;
+      for (const auto& k : v) r += k;
+      return r;
+    };
+    std::vector<bool> open(l.blocks.size(), true);
+    const vv::Level same = vv::fold(l, open);
+    QVERIFY(std::none_of(same.blocks.begin(), same.blocks.end(), [](const vv::Block& b) { return b.hidden; }));
+    QCOMPARE(same.nets.size(), l.nets.size());
+    QCOMPARE(net(same, "w").ends.size(), net(l, "w").ends.size());
+    std::fill(open.begin(), open.end(), false);
+    const vv::Level f = vv::fold(l, open);
+    QCOMPARE(f.blocks.size(), l.blocks.size());
+    const int g = at(f, "g");
+    const int e = at(f, "e");
+    for (const char* n : {"u", "x", "x2", "h", "v", "f", "y"}) QVERIFY(f.blocks[at(f, n)].hidden);
+    QVERIFY(!f.blocks[g].hidden && !f.blocks[at(f, "k")].hidden);
+    QVERIFY(f.blocks[g].kind == vv::BlockKind::Inst && !f.blocks[g].enterable());
+    QCOMPARE(f.blocks[g].label, std::string("g : for i in 0 to 1"));
+    QCOMPARE(f.blocks[e].label, std::string("e : if false"));
+    QCOMPARE(pins(f.blocks[g]), std::string("m/2 n/0 p/0 w/2 z/1 "));
+    QCOMPARE(pins(f.blocks[e]), std::string("n/1 z/0 "));
+    QVERIFY(net(f, "s").ends.empty());
+    const vv::Net& w = net(f, "w");
+    QCOMPARE(w.ends.size(), std::size_t(2));
+    QVERIFY(std::any_of(w.ends.begin(), w.ends.end(), [&](const vv::End& k) { return k.block == g && f.blocks[g].pins[k.pin].name == "w"; }));
+    QVERIFY(std::any_of(net(f, "p").ends.begin(), net(f, "p").ends.end(), [](const vv::End& k) { return k.block < 0; }));
+    QCOMPARE(net(f, "n").ends.size(), std::size_t(2));
+    for (const auto& k : f.nets)
+      for (const auto& end : k.ends) QVERIFY(end.block < 0 || !f.blocks[end.block].hidden);
+    open[g] = true;
+    const vv::Level h = vv::fold(l, open);
+    QVERIFY(!h.blocks[at(h, "u")].hidden && h.blocks[at(h, "v")].hidden);
+    QCOMPARE(pins(h.blocks[at(h, "h")]), std::string("n/0 s/0 w/1 z/1 "));
+    QVERIFY(h.blocks[g].kind == vv::BlockKind::Group);
+    open[g] = false;
+    open[at(l, "h")] = true;
+    QVERIFY(vv::fold(l, open).blocks[at(l, "v")].hidden);
+  }
   void empty() {
     const Fx f({{"n.txt", "x"}});
     QCOMPARE(f.d.top, -1);

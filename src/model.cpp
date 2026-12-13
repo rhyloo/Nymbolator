@@ -467,6 +467,49 @@ Level stateLevel(const Fsm& m, const Level& parent) {
   return l;
 }
 
+Level fold(const Level& l, const std::vector<bool>& open) {
+  Level f = l;
+  const std::size_t nb = l.blocks.size();
+  std::vector<int> owner(nb, -1);
+  for (std::size_t b = 0; b < nb; ++b) {
+    const int p = l.blocks[b].parent;
+    if (p < 0) continue;
+    owner[b] = owner[p] >= 0 ? owner[p] : open[p] ? -1 : p;
+    f.blocks[b].hidden = owner[b] >= 0;
+  }
+  for (std::size_t b = 0; b < nb; ++b) {
+    Block& k = f.blocks[b];
+    if (k.kind != BlockKind::Group || k.hidden || open[b]) continue;
+    k.kind = BlockKind::Inst;
+    const auto c = k.label.find(": ");
+    k.label = k.label.substr(0, c) + " : " + k.label.substr(c + 2);
+  }
+  for (auto& n : f.nets) {
+    const bool inside = std::all_of(n.ends.begin(), n.ends.end(), [&](const End& e) { return e.block >= 0 && owner[e.block] >= 0 && owner[e.block] == owner[n.ends.front().block]; });
+    std::vector<End> ends;
+    for (const End& e : n.ends) {
+      const int g = e.block < 0 ? -1 : owner[e.block];
+      if (g < 0) {
+        ends.push_back(e);
+        continue;
+      }
+      if (n.name.empty() || inside) continue;
+      const Pin& src = l.blocks[e.block].pins[e.pin];
+      const Dir side = src.dir == Dir::In ? Dir::In : src.dir == Dir::Out || src.dir == Dir::Buffer ? Dir::Out : Dir::Inout;
+      auto& pins = f.blocks[g].pins;
+      const auto it = std::find_if(ends.begin(), ends.end(), [&](const End& x) { return x.block == g; });
+      if (it == ends.end()) {
+        pins.push_back({n.name, side, src.bus, src.width});
+        ends.push_back({g, static_cast<int>(pins.size()) - 1, AssocKind::Resolved, n.name});
+      } else if (pins[it->pin].dir != side) {
+        pins[it->pin].dir = Dir::Inout;
+      }
+    }
+    n.ends = std::move(ends);
+  }
+  return f;
+}
+
 std::string Block::name() const {
   const auto c = label.find(" : ");
   if (c == std::string::npos) return label;
