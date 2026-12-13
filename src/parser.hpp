@@ -17,9 +17,15 @@ struct Port {
   std::uint32_t off = 0;
 };
 
+struct Enum {
+  std::string_view name;
+  std::vector<std::string_view> lits;
+};
+
 struct Entity {
   std::string_view name;
   std::vector<Port> generics, ports;
+  std::vector<Enum> enums;
   std::uint32_t file = 0;
   std::uint32_t off = 0;
 };
@@ -60,11 +66,6 @@ struct Component {
   std::string_view name;
   std::vector<Port> generics, ports;
   std::uint32_t off = 0;
-};
-
-struct Enum {
-  std::string_view name;
-  std::vector<std::string_view> lits;
 };
 
 struct Arch {

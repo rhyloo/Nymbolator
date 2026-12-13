@@ -59,8 +59,8 @@ begin
   end process;
 end;)",
                             ast);
-    QCOMPARE(vv::stateTypes(a), std::vector<std::string_view>{"estado"});
-    const auto ms = vv::machines(a);
+    QCOMPARE(vv::stateTypes(a, {}), std::vector<std::string_view>{"estado"});
+    const auto ms = vv::machines(a, {});
     QCOMPARE(ms.size(), std::size_t(1));
     QCOMPARE(dump(ms[0]), std::string("actual:estado init=B [A B C ]\n"
                                       "A->B si x = '1'\n"
@@ -90,7 +90,7 @@ begin
   end generate;
 end;)",
                             ast);
-    const auto ms = vv::machines(a);
+    const auto ms = vv::machines(a, {});
     QCOMPARE(ms.size(), std::size_t(1));
     QCOMPARE(dump(ms[0]), std::string("s:st init=Run [Idle Run Done ]\nIdle->Run si go = '1'\nRun->Done\nDone->Idle\n"));
   }
@@ -105,8 +105,28 @@ begin
   y <= s;
 end;)",
                             ast);
-    QVERIFY(vv::stateTypes(a).empty());
-    QVERIFY(vv::machines(a).empty());
+    QVERIFY(vv::stateTypes(a, {}).empty());
+    QVERIFY(vv::machines(a, {}).empty());
+  }
+  void entityType() {
+    vv::Ast ast;
+    vv::parse(R"(entity d is port (x : in bit);
+  attribute keep : string;
+  type st is (A, B);
+end;
+entity p is begin end;
+architecture r of d is signal s : st; begin
+  process (x) begin case s is when A => s <= B; when B => s <= A; end case; end process;
+end;)",
+              0, ast);
+    QCOMPARE(ast.entities.size(), std::size_t(2));
+    QCOMPARE(ast.entities[0].enums.size(), std::size_t(1));
+    QVERIFY(ast.entities[1].enums.empty());
+    QCOMPARE(vv::stateTypes(ast.archs[0], ast.entities[0]), std::vector<std::string_view>{"st"});
+    const auto ms = vv::machines(ast.archs[0], ast.entities[0]);
+    QCOMPARE(ms.size(), std::size_t(1));
+    QCOMPARE(dump(ms[0]), std::string("s:st init= [A B ]\nA->B\nB->A\n"));
+    QVERIFY(vv::machines(ast.archs[0], {}).empty());
   }
   void ragged() {
     vv::Arch a;
@@ -123,10 +143,10 @@ end;)",
       l.body = body;
       a.logic.push_back(l);
     }
-    QCOMPARE(dump(vv::machines(a).at(0)), std::string("s:st init= [A B ]\nA->B si x or y\nA->A\nA->B\n"));
+    QCOMPARE(dump(vv::machines(a, {}).at(0)), std::string("s:st init= [A B ]\nA->B si x or y\nA->A\nA->B\n"));
     l.body = "end if; end case; else s <= B; s <= A;";
     a.logic.push_back(l);
-    QCOMPARE(vv::machines(a).at(0).init, std::string_view("B"));
+    QCOMPARE(vv::machines(a, {}).at(0).init, std::string_view("B"));
   }
 };
 

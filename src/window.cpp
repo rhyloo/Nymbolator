@@ -332,9 +332,9 @@ QString genericValue(const vv::Instance& i, const vv::Port& g, std::size_t k) {
 
 namespace {
 
-QString machinesText(const vv::Arch& arch, const vv::Logic& l) {
+QString machinesText(const vv::Arch& arch, const vv::Entity& ent, const vv::Logic& l) {
   QString t;
-  for (const auto& m : vv::machines(arch)) {
+  for (const auto& m : vv::machines(arch, ent)) {
     const auto mine = [&](std::string_view n) {
       return std::any_of(arch.sigs.begin(), arch.sigs.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n) && vv::ci_equal(p.type, m.type); });
     };
@@ -376,7 +376,7 @@ void MainWindow::showDetails(int block) {
     details_->setText(QStringLiteral("<b>%1</b> %2<br>Fuente: %3<br><br><b>Lee</b><br>%4<br><br><b>Escribe</b><br>%5")
                           .arg(l.kind == vv::LogicKind::Process ? QStringLiteral("process") : QStringLiteral("&lt;="), qs(l.label).toHtmlEscaped(),
                                qs(project_->where(file, l.off)), list(l.reads), list(l.writes)));
-    if (b.fsm) details_->setText(details_->text() + machinesText(arch, l));
+    if (b.fsm) details_->setText(details_->text() + machinesText(arch, ast.entities[level_.ent], l));
     return;
   }
   QString t = QStringLiteral("<b>%1</b><br>Instancia: %2<br>").arg(QString::fromStdString(b.label).toHtmlEscaped(), qs(project_->where(file, b.inst->off)));

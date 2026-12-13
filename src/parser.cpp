@@ -544,6 +544,13 @@ private:
       iface(e.ports);
       expectD(";");
     }
+    while (!end() && !kwIn({"end", "begin"})) {
+      if (kw("type")) {
+        typeDecl(e.enums);
+      } else {
+        skipStmt();
+      }
+    }
     endUnit();
     if (!failed_) ast_.entities.push_back(std::move(e));
   }

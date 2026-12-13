@@ -9,7 +9,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
   vv::Ast ast;
   const std::string_view src(reinterpret_cast<const char*>(data), size);
   vv::parse(src, 0, ast);
-  for (const auto& a : ast.archs) vv::machines(a);
+  const vv::Entity none;
+  for (const auto& a : ast.archs) vv::machines(a, ast.entities.empty() ? none : ast.entities.front());
   std::vector<vv::Ip> ips;
   vv::scanXci(src, 0, ips);
   return 0;

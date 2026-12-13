@@ -17,7 +17,7 @@ struct Fsm {
   std::vector<Trans> trans;
 };
 
-std::vector<std::string_view> stateTypes(const Arch& a);
-std::vector<Fsm> machines(const Arch& a);
+std::vector<std::string_view> stateTypes(const Arch& a, const Entity& e);
+std::vector<Fsm> machines(const Arch& a, const Entity& e);
 
 }

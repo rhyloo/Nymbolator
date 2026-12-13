@@ -152,21 +152,29 @@ private:
 
 }
 
-std::vector<std::string_view> stateTypes(const Arch& a) {
+std::vector<const Enum*> enumsOf(const Arch& a, const Entity& en) {
+  std::vector<const Enum*> v;
+  for (const auto* list : {&a.enums, &en.enums})
+    for (const auto& e : *list) v.push_back(&e);
+  return v;
+}
+
+std::vector<std::string_view> stateTypes(const Arch& a, const Entity& en) {
   std::vector<const Logic*> lg;
   allLogic(a.logic, a.body, lg);
   std::vector<std::string_view> out;
-  for (const auto& e : a.enums)
-    if (selector(a, lg, e.name)) out.push_back(e.name);
+  for (const Enum* e : enumsOf(a, en))
+    if (selector(a, lg, e->name)) out.push_back(e->name);
   return out;
 }
 
-std::vector<Fsm> machines(const Arch& a) {
+std::vector<Fsm> machines(const Arch& a, const Entity& en) {
   std::vector<const Logic*> lg;
   allLogic(a.logic, a.body, lg);
   std::vector<Fsm> ms;
   std::vector<std::string_view> defs;
-  for (const auto& e : a.enums) {
+  for (const Enum* ep : enumsOf(a, en)) {
+    const Enum& e = *ep;
     const Port* p = selector(a, lg, e.name);
     if (!p) continue;
     ms.push_back({p->name, e.name, {}, e.lits, {}});

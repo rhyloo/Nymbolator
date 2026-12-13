@@ -330,7 +330,7 @@ private:
   }
 
   void logic() {
-    const auto types = stateTypes(p_.ast.archs[l_.arch]);
+    const auto types = stateTypes(p_.ast.archs[l_.arch], p_.ast.entities[l_.ent]);
     const auto state = [&](std::string_view n) {
       const auto it = std::find_if(sigs_->begin(), sigs_->end(), [&](const Port& x) { return ci_equal(x.name, n); });
       return it != sigs_->end() && std::any_of(types.begin(), types.end(), [&](std::string_view t) { return ci_equal(t, it->type); });
