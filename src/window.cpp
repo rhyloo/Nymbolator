@@ -120,6 +120,13 @@ MainWindow::MainWindow()
   export_->setObjectName(QStringLiteral("export"));
   export_->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
   export_->setEnabled(false);
+  wires_ = tb->addAction(QStringLiteral("Cables globales"));
+  wires_->setObjectName(QStringLiteral("wires"));
+  wires_->setShortcut(QKeySequence(QStringLiteral("Ctrl+G")));
+  wires_->setCheckable(true);
+  connect(wires_, &QAction::toggled, this, [this] {
+    if (!history_.empty()) draw();
+  });
   tb->addSeparator();
   tb->addWidget(new QLabel(QStringLiteral("Top: ")));
   tb->addWidget(tops_);
@@ -272,7 +279,7 @@ void MainWindow::showLevel() {
   const Path& p = history_[at_];
   level_ = vv::buildLevel(design_, p.back().bind);
   const vv::Entity& e = project_->ast.entities[level_.ent];
-  view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
+  draw();
   crumbs_->setText(crumbs());
   export_->setEnabled(true);
   if (level_.arch >= 0) {
@@ -290,6 +297,10 @@ void MainWindow::showLevel() {
   diags_ = base_;
   diags_.insert(diags_.end(), level_.diags.begin(), level_.diags.end());
   showDiags();
+}
+
+void MainWindow::draw() {
+  view_->setContent(&level_, vv::layout(level_, view_->textMetric(), wires_->isChecked()), qs(project_->ast.entities[level_.ent].name));
 }
 
 QString MainWindow::crumbs() const {

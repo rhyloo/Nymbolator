@@ -285,6 +285,31 @@ private slots:
     w.up();
     QCOMPARE(v->selectedNet(), clk);
   }
+  void globalWires() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    auto* a = w.findChild<QAction*>(QStringLiteral("wires"));
+    QCOMPARE(a->shortcut(), QKeySequence(QStringLiteral("Ctrl+G")));
+    a->trigger();
+    QVERIFY(a->isChecked());
+    a->trigger();
+    w.load(QStringLiteral(VV_FIXTURE));
+    const auto& nets = w.level().nets;
+    const int clk = static_cast<int>(std::find_if(nets.begin(), nets.end(), [](const vv::Net& n) { return n.name == "clk"; }) - nets.begin());
+    const auto stubs = [&] {
+      const auto& ls = w.view()->geometry().labels;
+      return std::count_if(ls.begin(), ls.end(), [&](const vv::Label& x) { return x.net == clk && x.kind == vv::LabelKind::Stub; });
+    };
+    QVERIFY(stubs() > 0);
+    a->trigger();
+    QCOMPARE(stubs(), 0);
+    w.enter(2);
+    w.up();
+    QCOMPARE(stubs(), 0);
+    a->trigger();
+    QVERIFY(stubs() > 0);
+  }
   void followSignal() {
     MainWindow w;
     w.resize(1200, 800);
