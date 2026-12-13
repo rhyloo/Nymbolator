@@ -43,7 +43,8 @@ enum class LogicKind : std::uint8_t { Process, Assign };
 struct Logic {
   LogicKind kind = LogicKind::Process;
   std::string_view label;
-  std::vector<std::string_view> reads, writes;
+  std::vector<std::string_view> reads, writes, cases;
+  std::string_view body;
   std::uint32_t off = 0;
 };
 
@@ -61,11 +62,17 @@ struct Component {
   std::uint32_t off = 0;
 };
 
+struct Enum {
+  std::string_view name;
+  std::vector<std::string_view> lits;
+};
+
 struct Arch {
   std::string_view name, entity;
   std::vector<Component> comps;
   std::vector<Port> sigs;
   std::vector<std::pair<std::string_view, std::string_view>> aliases;
+  std::vector<Enum> enums;
   std::vector<Stmt> body;
   std::vector<Logic> logic;
   std::uint32_t file = 0;

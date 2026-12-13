@@ -441,6 +441,43 @@ end;)");
     QCOMPARE(s(lg[2].writes[0]) + s(lg[2].reads[0]), std::string("atmp"));
     QVERIFY(std::find(lg[2].reads.begin(), lg[2].reads.end(), "r1") != lg[2].reads.end());
   }
+  void enumsAndCases() {
+    const auto p = run(R"(
+architecture r of e is
+  type st is (Idle, Run, Done);
+  type bits is ('0', '1');
+  type num is range 0 to 3;
+  type bad is (A, 3);
+  type;
+  type x;
+  signal s : st := Idle;
+  alias q is s;
+begin
+  p : process (clk) begin
+    case q is
+      when Idle => s <= Run;
+      when others => case x is when '1' => null; end case;
+    end case;
+  end process;
+  y <= x;
+end;)");
+    const auto& a = p.ast.archs[0];
+    QCOMPARE(a.enums.size(), std::size_t(1));
+    QCOMPARE(s(a.enums[0].name), std::string("st"));
+    QCOMPARE(a.enums[0].lits.size(), std::size_t(3));
+    QCOMPARE(s(a.enums[0].lits[2]), std::string("Done"));
+    QCOMPARE(a.sigs.size(), std::size_t(1));
+    const auto& pr = a.logic[0];
+    QCOMPARE(pr.cases.size(), std::size_t(2));
+    QCOMPARE(s(pr.cases[0]) + s(pr.cases[1]), std::string("sx"));
+    QVERIFY(pr.body.starts_with("case q is"));
+    QVERIFY(pr.body.ends_with("end case;"));
+    QVERIFY(a.logic[1].cases.empty() && a.logic[1].body.empty());
+    run("architecture r of e is type t is (A");
+    run("architecture r of e is type t is");
+    run("architecture r of e is begin process begin case");
+    run("architecture r of e is begin process begin case s");
+  }
   void truncated() {
     QCOMPARE(run("entity").notes.size(), std::size_t(1));
     QCOMPARE(run("entity x is port (a : in").notes.size(), std::size_t(1));

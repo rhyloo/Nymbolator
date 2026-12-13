@@ -309,8 +309,10 @@ private:
       next();
     }
     while (!end() && !kw("begin")) next();
+    const std::size_t from = pos_ + 1;
     bool start = true;
     while (!end() && !(kw("end") && kwAtIn(pos_ + 1, {"process", "postponed"}))) {
+      if (kw("case") && toks_[pos_ + 1].kind == Tok::Id && kwAtIn(pos_ + 2, {"is"})) l.cases.push_back(sig(toks_[pos_ + 1].text));
       if (start && cur().kind == Tok::Id && toks_[pos_ + 1].text == ":") {
         next();
         next();
@@ -324,6 +326,26 @@ private:
       }
       start = delim(";") || delim("=>") || kwIn({"begin", "then", "else", "loop", "is"});
       readId(l);
+    }
+    l.body = span(from, pos_);
+    skipStmt();
+  }
+  void typeDecl(std::vector<Enum>& out) {
+    next();
+    if (cur().kind == Tok::Id && kwAtIn(pos_ + 1, {"is"}) && toks_[pos_ + 2].text == "(") {
+      Enum e{cur().text, {}};
+      next();
+      next();
+      next();
+      while (cur().kind == Tok::Id && toks_[pos_ + 1].text == ",") {
+        e.lits.push_back(cur().text);
+        next();
+        next();
+      }
+      if (cur().kind == Tok::Id && toks_[pos_ + 1].text == ")") {
+        e.lits.push_back(cur().text);
+        out.push_back(std::move(e));
+      }
     }
     skipStmt();
   }
@@ -490,6 +512,8 @@ private:
         aliasDecl();
       } else if (kwIn({"function", "procedure", "impure", "pure"})) {
         subprogram();
+      } else if (kw("type")) {
+        typeDecl(a.enums);
       } else {
         skipStmt();
       }
