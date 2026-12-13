@@ -172,7 +172,12 @@ std::string trimmed(std::string_view s) {
 
 }
 
-std::string bracket(std::string_view r) {
+std::string bracket(std::string_view r, const Env& env) {
+  const auto val = [&](std::string_view x) {
+    std::string t = trimmed(x);
+    const auto v = eval(t, env);
+    return v ? std::to_string(*v) : t;
+  };
   int depth = 0;
   std::size_t i = 0;
   while (i < r.size()) {
@@ -184,10 +189,10 @@ std::string bracket(std::string_view r) {
     std::size_t j = i;
     while (j < r.size() && idChar(r[j])) ++j;
     const auto w = r.substr(i, j - i);
-    if (depth == 0 && (ci_equal(w, "downto") || ci_equal(w, "to"))) return "[" + trimmed(r.substr(0, i)) + ":" + trimmed(r.substr(j)) + "]";
+    if (depth == 0 && (ci_equal(w, "downto") || ci_equal(w, "to"))) return "[" + val(r.substr(0, i)) + ":" + val(r.substr(j)) + "]";
     i = j;
   }
-  return "[" + trimmed(r) + "]";
+  return "[" + val(r) + "]";
 }
 
 std::string slice(std::string_view actual) {
@@ -195,7 +200,28 @@ std::string slice(std::string_view actual) {
   return trimmed(actual.substr(0, o)) + bracket(actual.substr(o + 1, actual.rfind(')') - o - 1));
 }
 
-Pin pinOf(const Port& p) { return {p.name, p.dir, p.bus, p.bus ? bracket(p.range) : std::string()}; }
+Pin pinOf(const Port& p, const Env& env) { return {p.name, p.dir, p.bus, p.bus ? bracket(p.range, env) : std::string()}; }
+
+namespace {
+
+Env genericEnv(const std::vector<Port>& gens, const Instance* inst, const Env& outer) {
+  Env env;
+  for (std::size_t k = 0; k < gens.size(); ++k) {
+    const Port& g = gens[k];
+    const Assoc* a = nullptr;
+    for (std::size_t j = 0; inst && !a && j < inst->generics.size(); ++j) {
+      const Assoc& as = inst->generics[j];
+      if (as.formal.empty() ? j == k : ci_equal(as.formal, g.name)) a = &as;
+    }
+    const auto v = a ? eval(a->actual, outer) : eval(g.def, env);
+    if (v) env.emplace_back(g.name, *v);
+  }
+  return env;
+}
+
+}
+
+Bind Design::root(int ent) const { return {ent, defaultArch(ent), nullptr, nullptr, genericEnv(p->ast.entities[ent].generics, nullptr, {})}; }
 
 AssocKind classify(std::string_view a, const std::vector<std::string_view>& visible, std::string_view& net) {
   if (ci_equal(a, "open")) return AssocKind::Open;
@@ -214,12 +240,12 @@ namespace {
 
 class LevelBuilder {
 public:
-  LevelBuilder(const Design& d, const Bind& b) : d_(d), p_(*d.p) {
+  LevelBuilder(const Design& d, const Bind& b) : d_(d), p_(*d.p), env_(b.env) {
     l_.ent = b.ent;
     l_.arch = b.arch;
     const int arch = b.arch;
     for (const auto& port : p_.ast.entities[b.ent].ports) {
-      l_.ports.push_back(pinOf(port));
+      l_.ports.push_back(pinOf(port, env_));
       visible_.push_back(port.name);
     }
     if (arch < 0) return;
@@ -273,10 +299,12 @@ private:
     b.bind = d_.binds[i.id];
     const auto& es = p_.ast.entities;
     const std::vector<Port>* ports = b.bind.ent >= 0 ? &es[b.bind.ent].ports : b.bind.comp ? &b.bind.comp->ports : nullptr;
+    const std::vector<Port> none;
+    b.bind.env = genericEnv(b.bind.ent >= 0 ? es[b.bind.ent].generics : b.bind.comp ? b.bind.comp->generics : none, &i, env_);
     b.kind = b.bind.ent >= 0 ? BlockKind::Inst : BlockKind::BlackBox;
     b.label = std::string(i.label) + " : " + std::string(b.bind.ent >= 0 ? es[b.bind.ent].name : i.target);
     if (ports) {
-      for (const auto& port : *ports) b.pins.push_back(pinOf(port));
+      for (const auto& port : *ports) b.pins.push_back(pinOf(port, b.bind.env));
     }
     const int bi = static_cast<int>(l_.blocks.size());
     for (std::size_t k = 0; k < i.ports.size(); ++k) {
@@ -358,7 +386,7 @@ private:
         for (const auto n : *side) {
           if (use[low(n)] < 2) continue;
           const auto port = std::find_if(l_.ports.begin(), l_.ports.end(), [&](const Pin& x) { return ci_equal(x.name, n); });
-          const Pin like = port != l_.ports.end() ? *port : pinOf(*std::find_if(sigs_->begin(), sigs_->end(), [&](const Port& x) { return ci_equal(x.name, n); }));
+          const Pin like = port != l_.ports.end() ? *port : pinOf(*std::find_if(sigs_->begin(), sigs_->end(), [&](const Port& x) { return ci_equal(x.name, n); }), env_);
           b.pins.push_back({n, side == &p.in ? Dir::In : Dir::Out, like.bus, like.width});
           l_.nets[netIndex(n, true)].ends.push_back({bi, static_cast<int>(b.pins.size()) - 1, AssocKind::Resolved, n});
         }
@@ -385,6 +413,7 @@ private:
 
   const Design& d_;
   const Project& p_;
+  Env env_;
   Level l_;
   std::vector<std::string_view> visible_;
   const std::vector<Port>* sigs_ = nullptr;

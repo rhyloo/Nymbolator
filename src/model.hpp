@@ -1,4 +1,5 @@
 #pragma once
+#include "expr.hpp"
 #include "fsm.hpp"
 #include "loader.hpp"
 #include <string>
@@ -12,6 +13,7 @@ struct Bind {
   int arch = -1;
   const Component* comp = nullptr;
   const Ip* ip = nullptr;
+  Env env;
 };
 
 struct Design {
@@ -26,7 +28,7 @@ struct Design {
 
   [[nodiscard]] int find(std::string_view name) const;
   [[nodiscard]] int defaultArch(int ent) const { return archs[ent].empty() ? -1 : archs[ent].back(); }
-  [[nodiscard]] Bind root(int ent) const { return {ent, defaultArch(ent), nullptr, nullptr}; }
+  [[nodiscard]] Bind root(int ent) const;
 };
 
 enum class BlockKind : std::uint8_t { Inst, BlackBox, Group, Logic };
@@ -75,9 +77,9 @@ struct Level {
 
 void collect(const std::vector<Stmt>& body, std::vector<const Instance*>& out);
 Design elaborate(const Project& p);
-std::string bracket(std::string_view range);
+std::string bracket(std::string_view range, const Env& env = {});
 std::string slice(std::string_view actual);
-Pin pinOf(const Port& p);
+Pin pinOf(const Port& p, const Env& env = {});
 AssocKind classify(std::string_view actual, const std::vector<std::string_view>& visible, std::string_view& net);
 Level buildLevel(const Design& d, const Bind& b);
 Level stateLevel(const Fsm& m, const Level& parent);

@@ -328,7 +328,7 @@ private slots:
     QCOMPARE(s(t.name), std::string("t"));
     QCOMPARE(t.ends.size(), std::size_t(4));
     QVERIFY(l.nets[0].ends.back().block == -1);
-    const vv::Level leaf = vv::buildLevel(d, {d.find("leaf"), -1, nullptr, nullptr});
+    const vv::Level leaf = vv::buildLevel(d, {d.find("leaf"), -1, nullptr, nullptr, {}});
     QVERIFY(leaf.blocks.empty() && leaf.ports.size() == 3);
   }
   void tie() {
@@ -380,6 +380,36 @@ private slots:
     QVERIFY2(all.empty(), all.c_str());
     m.init = {};
     QCOMPARE(vv::stateLevel(m, parent).blocks[0].label, std::string(" : A"));
+  }
+  void genericWidths() {
+    const Fx x({{"a.vhd", "entity leaf is generic (N : natural := 4; M : natural := N*2; S : string := \"x\");\n"
+                          "port (d : in bit_vector(N-1 downto 0); q : out bit_vector(M-1 downto 0); e : in bit_vector(K downto 0)); end;\n"
+                          "architecture r of leaf is signal t : bit_vector(N downto 1); begin t <= d; q <= t & t; end;\n"
+                          "entity top is end; architecture r of top is\n"
+                          "component comp is generic (N : natural := 1); port (x : in bit_vector(N downto 0)); end component;\n"
+                          "signal a : bit_vector(7 downto 0); begin\n"
+                          "u : entity work.leaf generic map (N => 8) port map (d => a);\n"
+                          "v : entity work.leaf generic map (2, 6) port map (d => a);\n"
+                          "w : entity work.leaf generic map (N => K2) port map (d => a);\n"
+                          "c : comp generic map (N => 3) port map (x => a);\n"
+                          "k : comp port map (x => a); end;"}});
+    const vv::Level l = vv::buildLevel(x.d, x.d.root(x.d.find("top")));
+    std::string got;
+    for (const auto& b : l.blocks) {
+      got += b.name() + ":";
+      for (const auto& p : b.pins) got += p.width + " ";
+      got += "\n";
+    }
+    QCOMPARE(got, std::string("u:[7:0] [15:0] [K:0] \nv:[1:0] [5:0] [K:0] \nw:[N-1:0] [M-1:0] [K:0] \nc:[3:0] \nk:[1:0] \n"));
+    const vv::Level in = vv::buildLevel(x.d, l.blocks[0].bind);
+    QCOMPARE(in.ports[0].width + in.ports[1].width, std::string("[7:0][15:0]"));
+    std::string sig;
+    for (const auto& b : in.blocks)
+      for (const auto& p : b.pins)
+        if (p.name == "t") sig = p.width;
+    QCOMPARE(sig, std::string("[8:1]"));
+    const vv::Level root = vv::buildLevel(x.d, x.d.root(x.d.find("leaf")));
+    QCOMPARE(root.ports[0].width + root.ports[1].width, std::string("[3:0][7:0]"));
   }
   void empty() {
     const Fx f({{"n.txt", "x"}});
