@@ -12,6 +12,7 @@ public:
   void select(int block);
   void selectNet(int net);
   void centerOn(const vv::Rect& r);
+  [[nodiscard]] bool exportTo(const QString& file) const;
   [[nodiscard]] int selected() const { return selected_; }
   [[nodiscard]] int selectedNet() const { return net_; }
   [[nodiscard]] int blockAt(QPoint p) const;
@@ -38,6 +39,7 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent* e) override;
 
 private:
+  void render(QPainter& p, const QTransform& t, const QRect& area) const;
   void drawSeg(QPainter& p, const vv::Seg& s, bool hi) const;
   void drawBlock(QPainter& p, int b) const;
   void drawBox(QPainter& p, const vv::Block& k, const QRect& r, bool sel) const;

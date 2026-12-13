@@ -230,6 +230,40 @@ private slots:
     QVERIFY(near(img, at(50, 108), is(0x2B3440)));
     QVERIFY(!near(img, at(-12, 28), is(0x2B3440)));
   }
+  void exports() {
+    DiagramView v;
+    v.resize(400, 400);
+    QTemporaryDir d;
+    QVERIFY(!v.exportTo(d.filePath(QStringLiteral("none.png"))));
+    vv::Level l;
+    l.blocks = {blk("A : a", {pin("i", Dir::In)})};
+    l.nets = {{"h", {end(0, 0)}}, {"v", {end(0, 0)}}};
+    vv::Geometry g;
+    g.frame = {0, 0, 100, 100};
+    g.boxes = {{80, 80, 10, 10}};
+    g.pins = {{{80, 85}}};
+    g.pinSides = {{vv::Side::Left}};
+    g.segs = {{{0, 50}, {100, 50}, 0}, {{50, 0}, {50, 100}, 1}};
+    v.setContent(&l, g, QStringLiteral("t"));
+    v.selectNet(1);
+    QWheelEvent in(QPointF(100, 100), v.mapToGlobal(QPointF(100, 100)), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(&v, &in);
+    const QTransform before = v.view();
+    QVERIFY(v.exportTo(d.filePath(QStringLiteral("a.png"))));
+    QCOMPARE(v.view(), before);
+    const QImage img(d.filePath(QStringLiteral("a.png")));
+    QCOMPARE(img.size(), QSize(296, 296));
+    QCOMPARE(img.pixelColor(2, 2), QColor(0xF7F8FA));
+    QVERIFY(near(img, QPoint(148, 88), [](QColor c) { return c == QColor(0x11A090); }));
+    QVERIFY(v.exportTo(d.filePath(QStringLiteral("b.PDF"))));
+    QFile pdf(d.filePath(QStringLiteral("b.PDF")));
+    QVERIFY(pdf.open(QIODevice::ReadOnly));
+    const QByteArray bytes = pdf.readAll();
+    QVERIFY(bytes.startsWith("%PDF"));
+    QCOMPARE(QString::fromLatin1(bytes).count(QRegularExpression(QStringLiteral("/Type\\s*/Page[^s]"))), 1);
+    QVERIFY(!v.exportTo(d.filePath(QStringLiteral("no/c.png"))));
+    QVERIFY(!v.exportTo(d.filePath(QStringLiteral("no/c.pdf"))));
+  }
   void fitClamps() {
     DiagramView v;
     v.resize(800, 600);

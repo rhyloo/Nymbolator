@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QPdfWriter>
 #include <QToolTip>
 #include <QWheelEvent>
 #include <algorithm>
@@ -31,6 +32,8 @@ constexpr double hiWidth = 3.0;
 constexpr double pinHit = 6.0;
 constexpr double segHit = 4.0;
 constexpr QSize minSize(200, 150);
+constexpr int imageScale = 2;
+constexpr int pdfDpi = 72;
 
 QColor col(std::uint32_t rgb) { return QColor::fromRgb(static_cast<QRgb>(rgb)); }
 QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<qsizetype>(s.size())); }
@@ -287,16 +290,46 @@ void DiagramView::drawLabel(QPainter& p, const vv::Label& l) const {
 void DiagramView::paintEvent(QPaintEvent*) {
   QPainter p(this);
   p.fillRect(rect(), col(vv::pal::canvas));
-  if (!level_) return;
+  if (level_) render(p, view_, view_.inverted().mapRect(rect()));
+}
+
+bool DiagramView::exportTo(const QString& file) const {
+  if (!level_) return false;
+  const QRect area = qr(geo_.frame).adjusted(-fitMargin, -fitMargin, fitMargin, fitMargin);
+  const QTransform origin = QTransform::fromTranslate(-area.x(), -area.y());
+  QFont f = font();
+  f.setPixelSize(QFontInfo(font()).pixelSize());
+  if (file.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive)) {
+    QPdfWriter pdf(file);
+    pdf.setResolution(pdfDpi);
+    pdf.setPageSize(QPageSize(QSizeF(area.size()), QPageSize::Point));
+    pdf.setPageMargins(QMarginsF());
+    QPainter p;
+    if (!p.begin(&pdf)) return false;
+    p.setFont(f);
+    p.fillRect(QRect(QPoint(), area.size()), col(vv::pal::canvas));
+    render(p, origin, area);
+    return true;
+  }
+  QImage img(area.size() * imageScale, QImage::Format_RGB32);
+  img.fill(col(vv::pal::canvas));
+  QPainter p(&img);
+  p.setFont(f);
+  render(p, origin * QTransform::fromScale(imageScale, imageScale), area);
+  p.end();
+  return img.save(file, "PNG");
+}
+
+void DiagramView::render(QPainter& p, const QTransform& t, const QRect& area) const {
   p.setRenderHint(QPainter::Antialiasing);
-  p.setTransform(view_);
+  p.setTransform(t);
   const QRect f = qr(geo_.frame);
   p.setPen(QPen(col(vv::pal::frame), frameWidth));
   p.setBrush(Qt::NoBrush);
   p.drawRect(f);
   p.drawText(QRect(f.x() + vv::geo::pad, f.y(), f.width(), geo_.title), Qt::AlignLeft | Qt::AlignVCenter, title_);
   for (std::size_t i = 0; i < geo_.ports.size(); ++i) drawPort(p, i);
-  const QRect vis = view_.inverted().mapRect(rect()).adjusted(-arrow, -arrow, arrow, arrow);
+  const QRect vis = area.adjusted(-arrow, -arrow, arrow, arrow);
   const auto shown = [&](int b) { return vis.intersects(qr(geo_.boxes[b])); };
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
     if (level_->blocks[b].kind == vv::BlockKind::Group && shown(static_cast<int>(b))) drawBlock(p, static_cast<int>(b));
@@ -312,10 +345,10 @@ void DiagramView::paintEvent(QPaintEvent*) {
   }
   for (std::size_t b = 0; b < level_->blocks.size(); ++b)
     if (level_->blocks[b].kind != vv::BlockKind::Group && shown(static_cast<int>(b))) drawBlock(p, static_cast<int>(b));
-  const double k = std::min(1.0, maxText / view_.m11());
+  const double k = std::min(1.0, maxText / t.m11());
   for (const auto& l : geo_.labels) {
     if (!vis.intersects(qr(l.r))) continue;
-    p.setTransform(QTransform(k, 0, 0, k, l.r.x, l.r.y + l.r.h / half) * view_);
+    p.setTransform(QTransform(k, 0, 0, k, l.r.x, l.r.y + l.r.h / half) * t);
     drawLabel(p, l);
   }
 }
