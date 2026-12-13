@@ -139,28 +139,81 @@ MainWindow::MainWindow()
   find_->setMaximumWidth(findWidth);
   find_->setPlaceholderText(QStringLiteral("Buscar (Ctrl+F)"));
   connect(find_, &QLineEdit::returnPressed, this, &MainWindow::findNext);
-  connect(find_, &QLineEdit::textEdited, this, [this] { hit_ = -1; });
+  connect(find_, &QLineEdit::textEdited, this, [this] {
+    hit_ = -1;
+    allAt_ = -1;
+  });
+  for (const int key : {Qt::Key_Return, Qt::Key_Enter})
+    connect(new QShortcut(QKeySequence(Qt::SHIFT | key), find_, nullptr, nullptr, Qt::WidgetShortcut), &QShortcut::activated, this, &MainWindow::findAll);
   connect(new QShortcut(QKeySequence::Find, this), &QShortcut::activated, this, [this] {
     find_->setFocus();
     find_->selectAll();
   });
 }
 
+namespace {
+
+std::vector<int> matches(const vv::Level& l, const QString& t) {
+  const int nb = static_cast<int>(l.blocks.size());
+  std::vector<int> hits;
+  for (int i = 0; i < nb; ++i)
+    if (qs(l.blocks[i].name()).contains(t, Qt::CaseInsensitive)) hits.push_back(i);
+  for (std::size_t i = 0; i < l.nets.size(); ++i)
+    if (!l.nets[i].name.empty() && qs(l.nets[i].name).contains(t, Qt::CaseInsensitive)) hits.push_back(nb + static_cast<int>(i));
+  return hits;
+}
+
+}
+
 void MainWindow::findNext() {
   const QString t = find_->text();
   if (t.isEmpty()) return;
-  const int nb = static_cast<int>(level_.blocks.size());
-  std::vector<int> hits;
-  for (int i = 0; i < nb; ++i)
-    if (qs(level_.blocks[i].name()).contains(t, Qt::CaseInsensitive)) hits.push_back(i);
-  for (std::size_t i = 0; i < level_.nets.size(); ++i)
-    if (!level_.nets[i].name.empty() && qs(level_.nets[i].name).contains(t, Qt::CaseInsensitive)) hits.push_back(nb + static_cast<int>(i));
+  const std::vector<int> hits = matches(level_, t);
   if (hits.empty()) {
     statusBar()->showMessage(QStringLiteral("sin resultados"));
     return;
   }
   hit_ = (hit_ + 1) % static_cast<int>(hits.size());
-  const int h = hits[hit_];
+  focusHit(hits[hit_]);
+  statusBar()->showMessage(QStringLiteral("coincidencia %1 de %2").arg(hit_ + 1).arg(hits.size()));
+}
+
+void MainWindow::findAll() {
+  const QString t = find_->text();
+  if (t.isEmpty() || history_.empty()) return;
+  if (allAt_ < 0) {
+    all_.clear();
+    std::vector<int> stack{history_[0][0].bind.arch};
+    collect(history_[0][0].bind, {}, stack, t);
+  }
+  if (all_.empty()) {
+    statusBar()->showMessage(QStringLiteral("sin resultados"));
+    return;
+  }
+  allAt_ = (allAt_ + 1) % static_cast<int>(all_.size());
+  goTo(all_[allAt_].path, true);
+  focusHit(all_[allAt_].at);
+  QStringList names;
+  for (const Step& s : history_[at_]) names << s.name;
+  statusBar()->showMessage(QStringLiteral("coincidencia %1 de %2 en todo el diseño: %3").arg(allAt_ + 1).arg(all_.size()).arg(names.join(QStringLiteral(" / "))));
+}
+
+void MainWindow::collect(const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack, const QString& t) {
+  const vv::Level l = vv::buildLevel(design_, bind);
+  for (const int h : matches(l, t)) all_.push_back({path, h});
+  for (std::size_t b = 0; b < l.blocks.size(); ++b) {
+    const vv::Block& k = l.blocks[b];
+    if (!k.enterable() || std::find(stack.begin(), stack.end(), k.bind.arch) != stack.end()) continue;
+    stack.push_back(k.bind.arch);
+    QVariantList p = path;
+    p << static_cast<int>(b);
+    collect(k.bind, p, stack, t);
+    stack.pop_back();
+  }
+}
+
+void MainWindow::focusHit(int h) {
+  const int nb = static_cast<int>(level_.blocks.size());
   const vv::Geometry& g = view_->geometry();
   if (h < nb) {
     view_->select(h);
@@ -173,7 +226,6 @@ void MainWindow::findNext() {
       if (s.net == n) r |= QRect(QPoint(s.a.x, s.a.y), QPoint(s.b.x, s.b.y)).normalized();
     view_->centerOn({r.x(), r.y(), r.width(), r.height()});
   }
-  statusBar()->showMessage(QStringLiteral("coincidencia %1 de %2").arg(hit_ + 1).arg(hits.size()));
 }
 
 void MainWindow::openDialog(bool folder) {
@@ -204,6 +256,7 @@ void MainWindow::dropEvent(QDropEvent* e) {
 }
 
 void MainWindow::load(const QString& path, const QStringList& keep) {
+  allAt_ = -1;
   path_ = path;
   view_->setContent(nullptr, {}, {});
   export_->setEnabled(false);
@@ -262,6 +315,7 @@ void MainWindow::load(const QString& path, const QStringList& keep) {
 }
 
 void MainWindow::setTop(int ent) {
+  allAt_ = -1;
   history_ = {{{design_.root(ent), qs(project_->ast.entities[ent].name)}}};
   at_ = 0;
   tops_->setCurrentIndex(tops_->findData(ent));

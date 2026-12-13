@@ -63,6 +63,13 @@ private:
   void addLevel(QTreeWidgetItem* item, const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack);
   void goTo(const QVariantList& path, bool enterLast);
   void findNext();
+  void findAll();
+  void focusHit(int h);
+  struct Hit {
+    QVariantList path;
+    int at = 0;
+  };
+  void collect(const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack, const QString& t);
   struct Where {
     std::uint32_t file, off;
   };
@@ -93,4 +100,6 @@ private:
   bool codeMark_ = false;
   QTimer* codeLater_;
   int hit_ = -1;
+  std::vector<Hit> all_;
+  int allAt_ = -1;
 };

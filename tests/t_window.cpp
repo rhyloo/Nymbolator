@@ -514,6 +514,73 @@ private slots:
     QTest::keyClick(f, Qt::Key_Return);
     QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 1 de %1").arg(n));
   }
+  void searchAll() {
+    MainWindow w;
+    w.resize(1400, 800);
+    w.show();
+    w.activateWindow();
+    QVERIFY(QTest::qWaitForWindowActive(&w));
+    auto* f = w.findChild<QLineEdit*>(QStringLiteral("find"));
+    f->setFocus();
+    QTest::keyClicks(f, QStringLiteral("clk"));
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QVERIFY(w.statusBar()->currentMessage().isEmpty() || !w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia")));
+    w.load(QStringLiteral(VV_FIXTURE));
+    f->clear();
+    const QString before = w.statusBar()->currentMessage();
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(w.statusBar()->currentMessage(), before);
+    QTest::keyClicks(f, QStringLiteral("clk"));
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    const QString first = w.statusBar()->currentMessage();
+    QVERIFY2(first.startsWith(QStringLiteral("coincidencia 1 de ")) && first.endsWith(QStringLiteral(" en todo el diseño: top")), qPrintable(first));
+    const int n = first.section(QLatin1Char(' '), 3, 3).toInt();
+    QVERIFY(n > 10);
+    const auto selectedName = [&] {
+      DiagramView* v = w.view();
+      return v->selected() >= 0 ? QString::fromStdString(w.level().blocks[v->selected()].name()) : v->netName(v->selectedNet());
+    };
+    QVERIFY(selectedName().contains(QStringLiteral("clk"), Qt::CaseInsensitive));
+    QSet<QString> levels;
+    for (int k = 2; k <= n; ++k) {
+      QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+      const QString m = w.statusBar()->currentMessage();
+      QVERIFY2(m.startsWith(QStringLiteral("coincidencia %1 de %2 en todo el diseño: ").arg(k).arg(n)), qPrintable(m));
+      QCOMPARE(m.section(QStringLiteral(": "), 1), w.crumbs().remove(QRegularExpression(QStringLiteral("<[^>]*>"))));
+      QVERIFY2(selectedName().contains(QStringLiteral("clk"), Qt::CaseInsensitive), qPrintable(selectedName()));
+      levels.insert(m.section(QStringLiteral(": "), 1));
+    }
+    QVERIFY(levels.size() >= 4);
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(w.statusBar()->currentMessage(), first);
+    QTest::keyClick(f, Qt::Key_Return);
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 1 de ")));
+    QVERIFY(!w.statusBar()->currentMessage().contains(QStringLiteral("todo el diseño")));
+    QTest::keyClicks(f, QStringLiteral("zz"));
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("sin resultados"));
+    f->selectAll();
+    QTest::keyClicks(f, QStringLiteral("clk"));
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QTest::keyClick(f, Qt::Key_Enter, Qt::ShiftModifier);
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 2 de ")));
+    w.reload();
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 1 de ")));
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    w.setTop(w.design().top);
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QVERIFY(w.statusBar()->currentMessage().startsWith(QStringLiteral("coincidencia 1 de ")));
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"r.vhd", "entity p is port (a : in bit); end; architecture r of p is begin uu : entity work.q port map (a => a); end;\n"
+                                     "entity q is port (a : in bit); end; architecture r of q is begin uu : entity work.p port map (a => a); end;"}}));
+    w.setTop(w.design().find("p"));
+    f->selectAll();
+    QTest::keyClicks(f, QStringLiteral("uu"));
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QTest::keyClick(f, Qt::Key_Return, Qt::ShiftModifier);
+    QCOMPARE(w.statusBar()->currentMessage(), QStringLiteral("coincidencia 2 de 2 en todo el diseño: p / uu"));
+  }
   void reload() {
     MainWindow w;
     w.show();
