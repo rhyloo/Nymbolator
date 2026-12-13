@@ -1,4 +1,5 @@
 #pragma once
+#include "fsm.hpp"
 #include "loader.hpp"
 #include <string>
 #include <string_view>
@@ -79,5 +80,6 @@ std::string slice(std::string_view actual);
 Pin pinOf(const Port& p);
 AssocKind classify(std::string_view actual, const std::vector<std::string_view>& visible, std::string_view& net);
 Level buildLevel(const Design& d, const Bind& b);
+Level stateLevel(const Fsm& m, const Level& parent);
 
 }

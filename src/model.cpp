@@ -1,5 +1,4 @@
 #include "model.hpp"
-#include "fsm.hpp"
 #include <algorithm>
 #include <map>
 
@@ -396,6 +395,34 @@ private:
 }
 
 Level buildLevel(const Design& d, const Bind& b) { return LevelBuilder(d, b).take(); }
+
+Level stateLevel(const Fsm& m, const Level& parent) {
+  constexpr std::string_view always = "siempre";
+  Level l;
+  l.ent = parent.ent;
+  l.arch = parent.arch;
+  std::vector<std::string_view> names;
+  if (!m.init.empty()) names.push_back(m.init);
+  for (const auto s : m.states)
+    if (s != m.init) names.push_back(s);
+  const auto find = [&](std::string_view n) { return static_cast<int>(std::find_if(names.begin(), names.end(), [&](std::string_view x) { return ci_equal(x, n); }) - names.begin()); };
+  for (const auto& t : m.trans)
+    if (find(t.from) == static_cast<int>(names.size())) names.push_back(t.from);
+  for (const auto n : names) {
+    Block b;
+    b.kind = BlockKind::Logic;
+    b.label = " : " + std::string(n) + (n == m.init ? " (inicial)" : "");
+    b.pins.push_back({{}, Dir::In, false, {}});
+    l.blocks.push_back(std::move(b));
+  }
+  for (const auto& t : m.trans) {
+    const int f = find(t.from);
+    auto& pins = l.blocks[f].pins;
+    pins.push_back({t.cond.empty() ? always : std::string_view(t.cond), Dir::Out, false, {}});
+    l.nets.push_back({t.to, {{f, static_cast<int>(pins.size()) - 1, AssocKind::Resolved, t.to}, {find(t.to), 0, AssocKind::Resolved, t.to}}});
+  }
+  return l;
+}
 
 std::string Block::name() const {
   const auto c = label.find(" : ");

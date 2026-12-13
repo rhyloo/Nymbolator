@@ -1,3 +1,5 @@
+#include "fsm.hpp"
+#include "geometry_checks.hpp"
 #include "model.hpp"
 #include <QtTest>
 #include <filesystem>
@@ -348,6 +350,32 @@ private slots:
     std::string marks;
     for (const auto& b : l.blocks) marks += b.name() + (b.fsm ? "+ " : "- ");
     QCOMPARE(marks, std::string("comb+ seq+ other- w+ <=- "));
+  }
+  void stateLevel() {
+    vv::Fsm m{"s", "st", "B", {"A", "B", "C"}, {{"A", "B", "x = '1'"}, {"A", "A", ""}, {"others", "C", "otro caso"}, {"B", "A", ""}}};
+    vv::Level parent;
+    parent.ent = 3;
+    parent.arch = 4;
+    const vv::Level l = vv::stateLevel(m, parent);
+    QCOMPARE(l.ent, 3);
+    QCOMPARE(l.arch, 4);
+    QVERIFY(l.ports.empty());
+    std::string got;
+    for (const auto& b : l.blocks) {
+      got += b.label + "|" + b.name() + (b.kind == vv::BlockKind::Logic ? "" : "!") + (b.enterable() ? "!" : "") + ":";
+      for (const auto& p : b.pins) got += s(p.name) + (p.dir == vv::Dir::In ? "<" : ">") + ",";
+      got += "\n";
+    }
+    QCOMPARE(got, std::string(" : B (inicial)|B (inicial):<,siempre>,\n : A|A:<,x = '1'>,siempre>,\n : C|C:<,\n : others|others:<,otro caso>,\n"));
+    std::string nets;
+    for (const auto& n : l.nets) nets += s(n.name) + std::to_string(n.ends[0].block) + std::to_string(n.ends[0].pin) + std::to_string(n.ends[1].block) + std::to_string(n.ends[1].pin) + " ";
+    QCOMPARE(nets, std::string("B1100 A1210 C3120 A0110 "));
+    const vv::TextMetrics tm{[](std::string_view t) { return static_cast<int>(t.size()) * 7; }, 14};
+    const vv::Geometry g = vv::layout(l, tm);
+    const std::string all = chk::join(chk::overlaps(g)) + chk::join(chk::intoBoxes(g, l)) + chk::join(chk::collinear(g)) + chk::join(chk::junctions(g)) + chk::join(chk::pinsReached(g, l));
+    QVERIFY2(all.empty(), all.c_str());
+    m.init = {};
+    QCOMPARE(vv::stateLevel(m, parent).blocks[0].label, std::string(" : A"));
   }
   void empty() {
     const Fx f({{"n.txt", "x"}});
