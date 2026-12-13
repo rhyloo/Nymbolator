@@ -534,7 +534,7 @@ private:
       }
       const std::string inst = instOf(k);
       const std::string ent = entOf(k);
-      label({r.x, r.y - lineGap - fh_, tw(inst), fh_}, inst, LabelKind::Instance);
+      if (!inst.empty()) label({r.x, r.y - lineGap - fh_, tw(inst), fh_}, inst, LabelKind::Instance);
       label({r.x + pad, r.y + gap, tw(ent), fh_}, ent, LabelKind::Entity);
       if (k.bind.ip) label({r.x + r.w - pad - tw(ipMark), r.y + gap, tw(ipMark), fh_}, std::string(ipMark), LabelKind::Ip);
       for (std::size_t i = 0; i < k.pins.size(); ++i) {

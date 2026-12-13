@@ -28,6 +28,7 @@ struct Loaded {
 void tree(const vv::Design& d, const vv::Bind& b, int depth, std::string& out) {
   const vv::Level l = vv::buildLevel(d, b);
   for (const auto& k : l.blocks) {
+    if (k.kind == vv::BlockKind::Logic) continue;
     out += std::string(static_cast<std::size_t>(depth) * 2, ' ') + k.label;
     if (k.kind == vv::BlockKind::BlackBox) {
       out += " [caja negra";
@@ -105,7 +106,7 @@ private slots:
       QVERIFY2(chk::pinsReached(g, l).empty(), (name + chk::join(chk::pinsReached(g, l))).c_str());
       for (const auto& net : l.nets) {
         for (const auto& end : net.ends) {
-          if (end.block < 0) continue;
+          if (end.block < 0 || l.blocks[end.block].kind == vv::BlockKind::Logic) continue;
           const auto& k = l.blocks[end.block];
           got << QString::fromStdString(low(x.p.ast.entities[e].name) + "|" + s(k.inst->label) + "|" + low(k.pins[end.pin].name) + "|" + s(end.text) + "|" + cls(end.kind));
         }

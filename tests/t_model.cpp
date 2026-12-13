@@ -103,6 +103,56 @@ private slots:
     QCOMPARE(f.names(d.testbenches), std::string("tb "));
     QCOMPARE(f.name(d.top), std::string("X"));
   }
+  void logicBlocks() {
+    const Fx f({{"a.vhd", "entity leaf is port (a : in bit; q : out bit); end; architecture r of leaf is begin end;\n"
+                          "entity t is port (clk : in bit; d : in bit_vector(3 downto 0); y : out bit); end;\n"
+                          "architecture r of t is signal s, cnt, tmp, own, e : bit; begin\n"
+                          "p : process (clk) begin if rising_edge(clk) then tmp <= d(0); s <= tmp; cnt <= cnt + 1; own <= own; end if; end process;\n"
+                          "u : entity work.leaf port map (a => s, q => open);\n"
+                          "v : entity work.leaf port map (a => cnt, q => open);\n"
+                          "w : entity work.leaf port map (a => not e, q => open);\n"
+                          "y <= s;\n"
+                          "e <= clk;\n"
+                          "lone <= 1;\n"
+                          "g : for i in 0 to 1 generate s <= d(1); end generate;\n"
+                          "end;"}});
+    const vv::Level l = vv::buildLevel(f.d, f.d.root(f.d.find("t")));
+    QCOMPARE(l.blocks.size(), std::size_t(3 + 1 + 4));
+    QCOMPARE(l.blocks[0].name(), std::string("u"));
+    QCOMPARE(l.blocks[3].name(), std::string("g: for i in 0 to 1"));
+    const auto pins = [&](int b) {
+      std::string r;
+      for (const auto& p : l.blocks[b].pins) r += (p.dir == vv::Dir::In ? "<" : ">") + std::string(p.name) + (p.bus ? p.width : "") + " ";
+      return r;
+    };
+    const vv::Block& p = l.blocks[4];
+    QVERIFY(p.kind == vv::BlockKind::Logic && p.logic && !p.inst && !p.enterable());
+    QCOMPARE(p.label, std::string("p : process"));
+    QCOMPARE(p.name(), std::string("p"));
+    QCOMPARE(pins(4), std::string("<clk <d[3:0] >s >cnt "));
+    QCOMPARE(l.blocks[5].label, std::string(" : <="));
+    QCOMPARE(l.blocks[5].name(), std::string("<="));
+    QCOMPARE(pins(5), std::string("<s >y "));
+    QCOMPARE(pins(6), std::string("<clk >e "));
+    QCOMPARE(l.blocks[7].parent, 3);
+    QCOMPARE(pins(7), std::string("<d[3:0] >s "));
+    const auto net = [&](std::string_view n) { return std::find_if(l.nets.begin(), l.nets.end(), [&](const vv::Net& x) { return x.name == n; }); };
+    QCOMPARE(net("s")->ends.size(), std::size_t(4));
+    QCOMPARE(net("cnt")->ends.size(), std::size_t(2));
+    QVERIFY(net("tmp") == l.nets.end() && net("own") == l.nets.end() && net("lone") == l.nets.end());
+    QCOMPARE(net("e")->ends.size(), std::size_t(1));
+  }
+  void fixtureLogic() {
+    const vv::Project p = vv::loadProject(VV_FIXTURE);
+    const vv::Design d = vv::elaborate(p);
+    const vv::Level l = vv::buildLevel(d, d.root(d.top));
+    for (const char* n : {"rst", "buf2_vsync", "buf2_href", "buf2_pclk", "buf2_data", "led", "ov7670_xclk"}) {
+      const auto net = std::find_if(l.nets.begin(), l.nets.end(), [&](const vv::Net& x) { return vv::ci_equal(x.name, n); });
+      QVERIFY2(net != l.nets.end() && std::any_of(net->ends.begin(), net->ends.end(), [&](const vv::End& e) { return e.block >= 0 && l.blocks[e.block].kind == vv::BlockKind::Logic; }), n);
+    }
+    for (const auto& b : l.blocks)
+      for (const auto& pin : b.pins) QVERIFY(!std::string(pin.name).starts_with("buf1_"));
+  }
   void archWarningOnce() {
     const Fx f({{"a.vhd", "entity l is port (a : in bit); end; architecture r1 of l is begin end; architecture r2 of l is begin end;\n"
                           "entity m is port (a : in bit); end; architecture r1 of m is begin end; architecture r2 of m is begin end;\n"
@@ -170,7 +220,7 @@ private slots:
     const vv::Level l = vv::buildLevel(d, d.root(d.top));
     QVERIFY(l.diags.empty());
     QCOMPARE(l.ports.size(), std::size_t(20));
-    QCOMPARE(l.blocks.size(), std::size_t(9));
+    QCOMPARE(l.blocks.size(), std::size_t(9 + 8));
     QCOMPARE(l.blocks[0].label, std::string("xclk_pll : clk_generator"));
     QVERIFY(l.blocks[0].kind == vv::BlockKind::BlackBox && !l.blocks[0].enterable());
     QCOMPARE(l.blocks[2].label, std::string("SSEG_CONTROLLER : sseg_controller"));

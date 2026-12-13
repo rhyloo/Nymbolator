@@ -218,14 +218,13 @@ void DiagramView::drawBlock(QPainter& p, int b) const {
     p.drawRoundedRect(r, marker, marker);
     return;
   }
-  const bool box = k.kind == vv::BlockKind::BlackBox;
-  const QRect head(r.x(), r.y(), r.width(), fontMetrics().height() + 2 * vv::geo::gap);
-  p.setPen(Qt::NoPen);
-  p.fillRect(r, col(box ? vv::pal::ipFill : vv::pal::blockFill));
-  p.fillRect(head, col(box ? vv::pal::ipHead : vv::pal::blockHead));
-  p.setPen(QPen(col(sel ? vv::pal::hi : box ? vv::pal::ipBorder : vv::pal::blockBorder), sel ? selWidth : 1));
-  p.setBrush(Qt::NoBrush);
-  p.drawRect(r);
+  if (k.kind == vv::BlockKind::Logic) {
+    p.setPen(QPen(col(sel ? vv::pal::hi : vv::pal::blockBorder), sel ? selWidth : 1));
+    p.setBrush(col(vv::pal::blockHead));
+    p.drawRoundedRect(r, marker, marker);
+  } else {
+    drawBox(p, k, r, sel);
+  }
   p.setBrush(col(vv::pal::blockBorder));
   p.setPen(Qt::NoPen);
   for (std::size_t i = 0; i < k.pins.size(); ++i) {
@@ -235,6 +234,17 @@ void DiagramView::drawBlock(QPainter& p, int b) const {
     const int tip = d == vv::Dir::In || d == vv::Dir::Unknown ? in : -in;
     p.drawPolygon(QPolygon({c + QPoint(0, -marker / 2 - 1), c + QPoint(tip * marker, 0), c + QPoint(0, marker / 2 + 1)}));
   }
+}
+
+void DiagramView::drawBox(QPainter& p, const vv::Block& k, const QRect& r, bool sel) const {
+  const bool box = k.kind == vv::BlockKind::BlackBox;
+  const QRect head(r.x(), r.y(), r.width(), fontMetrics().height() + 2 * vv::geo::gap);
+  p.setPen(Qt::NoPen);
+  p.fillRect(r, col(box ? vv::pal::ipFill : vv::pal::blockFill));
+  p.fillRect(head, col(box ? vv::pal::ipHead : vv::pal::blockHead));
+  p.setPen(QPen(col(sel ? vv::pal::hi : box ? vv::pal::ipBorder : vv::pal::blockBorder), sel ? selWidth : 1));
+  p.setBrush(Qt::NoBrush);
+  p.drawRect(r);
 }
 
 void DiagramView::drawPort(QPainter& p, std::size_t i) const {

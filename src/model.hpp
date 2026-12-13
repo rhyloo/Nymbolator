@@ -28,7 +28,7 @@ struct Design {
   [[nodiscard]] Bind root(int ent) const { return {ent, defaultArch(ent), nullptr, nullptr}; }
 };
 
-enum class BlockKind : std::uint8_t { Inst, BlackBox, Group };
+enum class BlockKind : std::uint8_t { Inst, BlackBox, Group, Logic };
 enum class AssocKind : std::uint8_t { Resolved, Partial, Open, Expr };
 
 struct Pin {
@@ -44,8 +44,10 @@ struct Block {
   std::vector<Pin> pins;
   int parent = -1;
   const Instance* inst = nullptr;
+  const Logic* logic = nullptr;
   Bind bind;
   [[nodiscard]] bool enterable() const { return bind.arch >= 0; }
+  [[nodiscard]] std::string name() const;
 };
 
 struct End {

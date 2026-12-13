@@ -199,6 +199,24 @@ void MainWindow::showDetails(int block) {
   const vv::Block& b = level_.blocks[block];
   const auto& ast = project_->ast;
   const std::uint32_t file = ast.archs[level_.arch].file;
+  if (b.logic) {
+    const vv::Arch& arch = ast.archs[level_.arch];
+    const auto& ports = ast.entities[level_.ent].ports;
+    const auto list = [&](const std::vector<std::string_view>& v) {
+      QStringList r;
+      for (const auto n : v) {
+        const bool sig = std::binary_search(arch.sigs.begin(), arch.sigs.end(), n, vv::ci_less);
+        if (sig || std::any_of(ports.begin(), ports.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n); })) r << qs(n);
+      }
+      r.removeDuplicates();
+      return r.join(QStringLiteral(", ")).toHtmlEscaped();
+    };
+    const vv::Logic& l = *b.logic;
+    details_->setText(QStringLiteral("<b>%1</b> %2<br>Fuente: %3<br><br><b>Lee</b><br>%4<br><br><b>Escribe</b><br>%5")
+                          .arg(l.kind == vv::LogicKind::Process ? QStringLiteral("process") : QStringLiteral("&lt;="), qs(l.label).toHtmlEscaped(),
+                               qs(project_->where(file, l.off)), list(l.reads), list(l.writes)));
+    return;
+  }
   QString t = QStringLiteral("<b>%1</b><br>Instancia: %2<br>").arg(QString::fromStdString(b.label).toHtmlEscaped(), qs(project_->where(file, b.inst->off)));
   const std::vector<vv::Port>* ports = nullptr;
   if (b.bind.ent >= 0) {
@@ -231,7 +249,7 @@ void MainWindow::showNet(int net) {
   QString t = QStringLiteral("<b>Red %1</b><br><br><b>Extremos</b><br>").arg(view_->netName(net).toHtmlEscaped());
   for (const auto& e : n.ends) {
     const QString end = e.block < 0 ? QStringLiteral("puerto ") + qs(level_.ports[e.pin].name)
-                                    : qs(level_.blocks[e.block].inst->label) + QLatin1Char('.') + qs(level_.blocks[e.block].pins[e.pin].name);
+                                    : QString::fromStdString(level_.blocks[e.block].name()) + QLatin1Char('.') + qs(level_.blocks[e.block].pins[e.pin].name);
     t += end.toHtmlEscaped() + QStringLiteral("<br>");
   }
   details_->setText(t);

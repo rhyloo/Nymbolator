@@ -47,7 +47,7 @@ private slots:
     w.resize(1200, 800);
     w.show();
     w.load(QStringLiteral(VV_FIXTURE));
-    QCOMPARE(w.level().blocks.size(), std::size_t(9));
+    QCOMPARE(w.level().blocks.size(), std::size_t(9 + 8));
     QVERIFY(!w.view()->geometry().boxes.empty());
     QVERIFY(w.statusBar()->currentMessage().endsWith(QStringLiteral("(+2 más)")));
     QVERIFY(w.statusBar()->currentMessage().contains(QStringLiteral("duplicada")));
@@ -106,7 +106,7 @@ private slots:
     auto* fd = w.findChild<QFileDialog*>();
     QVERIFY(fd && fd->fileMode() == QFileDialog::Directory);
     Q_EMIT fd->fileSelected(QStringLiteral(VV_FIXTURE));
-    QCOMPARE(w.level().blocks.size(), std::size_t(9));
+    QCOMPARE(w.level().blocks.size(), std::size_t(9 + 8));
     fd->reject();
     QTRY_VERIFY(w.findChild<QFileDialog*>() == nullptr);
     w.findChild<QAction*>(QStringLiteral("openFile"))->trigger();
@@ -114,7 +114,7 @@ private slots:
     QVERIFY(fd && fd->fileMode() == QFileDialog::ExistingFile);
     QCOMPARE(fd->nameFilters().front(), QStringLiteral("VHDL (*.vhd *.vhdl)"));
     Q_EMIT fd->fileSelected(QStringLiteral(VV_FIXTURE "/rtl/sseg/sseg_controller.vhd"));
-    QCOMPARE(w.level().blocks.size(), std::size_t(3));
+    QCOMPARE(w.level().blocks.size(), std::size_t(3 + 2));
     fd->reject();
     const QTransform t = w.view()->view();
     QWheelEvent up(QPointF(50, 50), QPointF(50, 50), {}, {0, 120}, Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
@@ -158,6 +158,12 @@ private slots:
     QCOMPARE(v->selected(), static_cast<int>(w.level().blocks.size()) - 1);
     QTest::keyClick(v, Qt::Key_Backtab, Qt::ShiftModifier);
     QCOMPARE(v->selected(), static_cast<int>(w.level().blocks.size()) - 2);
+    QVERIFY(w.level().blocks[v->selected()].kind == vv::BlockKind::Logic);
+    QTest::keyClick(v, Qt::Key_Return);
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QTest::mouseDClick(v, Qt::LeftButton, {}, v->view().map(QPoint(w.view()->geometry().boxes[v->selected()].x + 3, w.view()->geometry().boxes[v->selected()].y + 3)));
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    v->select(7);
     QTest::keyClick(v, Qt::Key_Return);
     QCOMPARE(w.level().ent, w.design().find("uart_tx_own"));
     QTest::keyClick(v, Qt::Key_Return);
@@ -262,13 +268,38 @@ private slots:
     QCOMPARE(v->selectedNet(), clk);
     const QString d = w.details();
     QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Extremos</b><br>")));
-    QCOMPARE(d.count(QStringLiteral("<br>")), 3 + 10);
+    QCOMPARE(d.count(QStringLiteral("<br>")), 3 + 11);
+    QVERIFY(d.contains(QStringLiteral("process.clk<br>")));
     QVERIFY(d.contains(QStringLiteral("puerto clk<br>")));
     QVERIFY(d.contains(QStringLiteral("frame_buffer.clka<br>")) && d.contains(QStringLiteral("xclk_pll.clk_in1<br>")));
-    QCOMPARE(d.count(QLatin1Char('.')), 9);
+    QCOMPARE(d.count(QLatin1Char('.')), 10);
     w.enter(2);
     QVERIFY(w.details().isEmpty());
     QCOMPARE(v->selectedNet(), -1);
+  }
+  void logicPanel() {
+    MainWindow w;
+    w.load(QStringLiteral(VV_FIXTURE));
+    const auto& bs = w.level().blocks;
+    const int p = static_cast<int>(std::find_if(bs.begin(), bs.end(), [](const vv::Block& b) { return b.label == " : process"; }) - bs.begin());
+    w.view()->select(p);
+    const QString d = w.details();
+    QVERIFY(d.startsWith(QStringLiteral("<b>process</b> <br>Fuente: top.vhd:")));
+    QVERIFY(d.contains(QStringLiteral("<b>Lee</b><br>clk, ov7670_vsync, buf1_vsync,")));
+    QVERIFY(d.contains(QStringLiteral("<b>Escribe</b><br>buf1_vsync, buf2_vsync, buf1_href")));
+    const int a = static_cast<int>(std::find_if(bs.begin(), bs.end(), [](const vv::Block& b) { return b.label == " : <=" && b.pins.size() == 1; }) - bs.begin());
+    w.view()->select(a);
+    w.resize(1400, 800);
+    w.show();
+    const QImage img = w.view()->grab().toImage();
+    const auto& r = w.view()->geometry().boxes[a];
+    const QRect inner = w.view()->view().mapRect(QRect(r.x, r.y, r.w, r.h)).adjusted(3, 3, -3, -3);
+    int fill = 0;
+    for (int x = inner.left(); x < inner.right(); ++x)
+      for (int y = inner.top(); y < inner.bottom(); ++y) fill += static_cast<int>(img.pixelColor(x, y) == QColor(0xE8, 0xEE, 0xF5));
+    QVERIFY(fill > inner.width() * inner.height() / 2);
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>&lt;=</b> <br>Fuente: top.vhd:")));
+    QVERIFY(w.details().contains(QStringLiteral("<b>Lee</b><br><br><br><b>Escribe</b><br>rst")));
   }
   void topSelector() {
     MainWindow w;
@@ -294,7 +325,7 @@ private slots:
     const int tb = combo->findText(QStringLiteral("vga_testpattern_tb"));
     Q_EMIT combo->activated(tb);
     QCOMPARE(w.level().ent, w.design().find("vga_testpattern_tb"));
-    QCOMPARE(w.level().blocks.size(), std::size_t(1));
+    QCOMPARE(w.level().blocks.size(), std::size_t(1 + 2));
     QTemporaryDir d;
     w.load(tmpProject(d, {{"a.vhd", "entity b is port (a : in bit); end; entity a is port (a : in bit); end;"}}));
     QCOMPARE(combo->count(), 2);

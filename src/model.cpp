@@ -1,5 +1,6 @@
 #include "model.hpp"
 #include <algorithm>
+#include <map>
 
 namespace vv {
 
@@ -225,6 +226,8 @@ public:
     visible_.insert(visible_.end(), a.sigs.begin(), a.sigs.end());
     std::sort(visible_.begin(), visible_.end(), ci_less);
     walk(a.body, -1);
+    gather(a.logic, a.body, -1);
+    logic();
     for (std::size_t i = 0; i < l_.ports.size(); ++i) {
       const auto it = netIndex(l_.ports[i].name, false);
       if (it >= 0) l_.nets[it].ends.push_back({-1, static_cast<int>(i), AssocKind::Resolved, l_.ports[i].name});
@@ -251,6 +254,7 @@ private:
         const bool els = s.gen == GenKind::If && s.header == "else";
         b.label = std::string(s.inst.label) + (s.gen == GenKind::For ? ": for " : els ? ": " : ": if ") + std::string(s.header);
         l_.blocks.push_back(std::move(b));
+        groupOf_[&s] = static_cast<int>(l_.blocks.size()) - 1;
         walk(s.body, static_cast<int>(l_.blocks.size()) - 1);
         continue;
       }
@@ -287,6 +291,7 @@ private:
       const AssocKind kind = classify(a.actual, visible_, net);
       const int n = kind == AssocKind::Resolved || kind == AssocKind::Partial ? netIndex(net, true) : -1;
       const End e{bi, pin, kind, a.actual};
+      if (kind == AssocKind::Expr) words(a.actual, exprUse_);
       if (n >= 0) {
         l_.nets[n].ends.push_back(e);
       } else {
@@ -296,14 +301,92 @@ private:
     l_.blocks.push_back(std::move(b));
   }
 
+  struct Pending {
+    const Logic* l;
+    int parent;
+    std::vector<std::string_view> in, out;
+  };
+
+  void gather(const std::vector<Logic>& lg, const std::vector<Stmt>& body, int parent) {
+    for (const auto& l : lg) pending_.push_back({&l, parent, {}, {}});
+    for (const auto& s : body)
+      if (s.gen != GenKind::None) gather(s.logic, s.body, groupOf_.at(&s));
+  }
+
+  [[nodiscard]] std::vector<std::string_view> visibleOf(const std::vector<std::string_view>& names) const {
+    std::vector<std::string_view> v;
+    for (const auto n : names) {
+      if (!std::binary_search(visible_.begin(), visible_.end(), n, ci_less)) continue;
+      if (std::none_of(v.begin(), v.end(), [&](std::string_view x) { return ci_equal(x, n); })) v.push_back(n);
+    }
+    return v;
+  }
+
+  void logic() {
+    std::map<std::string, int> use;
+    for (auto& p : pending_) {
+      p.out = visibleOf(p.l->writes);
+      for (const auto n : visibleOf(p.l->reads))
+        if (std::none_of(p.out.begin(), p.out.end(), [&](std::string_view x) { return ci_equal(x, n); })) p.in.push_back(n);
+      for (const auto n : p.in) ++use[low(n)];
+      for (const auto n : p.out) ++use[low(n)];
+    }
+    for (const auto& n : l_.nets) use[low(n.name)] += static_cast<int>(n.ends.size());
+    for (const auto& port : l_.ports) ++use[low(port.name)];
+    for (const auto w : visibleOf(exprUse_)) ++use[low(w)];
+    for (const auto& p : pending_) {
+      Block b;
+      b.kind = BlockKind::Logic;
+      b.parent = p.parent;
+      b.logic = p.l;
+      b.label = std::string(p.l->label) + " : " + (p.l->kind == LogicKind::Process ? "process" : "<=");
+      const int bi = static_cast<int>(l_.blocks.size());
+      for (const auto* side : {&p.in, &p.out}) {
+        for (const auto n : *side) {
+          if (use[low(n)] < 2) continue;
+          const auto port = std::find_if(l_.ports.begin(), l_.ports.end(), [&](const Pin& x) { return ci_equal(x.name, n); });
+          const bool isPort = port != l_.ports.end();
+          b.pins.push_back({n, side == &p.in ? Dir::In : Dir::Out, isPort && port->bus, isPort ? port->width : std::string()});
+          l_.nets[netIndex(n, true)].ends.push_back({bi, static_cast<int>(b.pins.size()) - 1, AssocKind::Resolved, n});
+        }
+      }
+      if (!b.pins.empty()) l_.blocks.push_back(std::move(b));
+    }
+  }
+
+  static void words(std::string_view text, std::vector<std::string_view>& out) {
+    std::size_t i = 0;
+    while (i < text.size()) {
+      std::size_t j = i;
+      while (j < text.size() && idChar(text[j])) ++j;
+      if (j > i) out.push_back(text.substr(i, j - i));
+      i = j + static_cast<std::size_t>(j == i);
+    }
+  }
+
+  static std::string low(std::string_view v) {
+    std::string r(v);
+    std::transform(r.begin(), r.end(), r.begin(), lower);
+    return r;
+  }
+
   const Design& d_;
   const Project& p_;
   Level l_;
   std::vector<std::string_view> visible_;
+  std::map<const Stmt*, int> groupOf_;
+  std::vector<Pending> pending_;
+  std::vector<std::string_view> exprUse_;
 };
 
 }
 
 Level buildLevel(const Design& d, const Bind& b) { return LevelBuilder(d, b).take(); }
+
+std::string Block::name() const {
+  const auto c = label.find(" : ");
+  if (c == std::string::npos) return label;
+  return c > 0 ? label.substr(0, c) : label.substr(c + 3);
+}
 
 }

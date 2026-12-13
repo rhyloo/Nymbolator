@@ -39,6 +39,7 @@ protected:
 private:
   void drawSeg(QPainter& p, const vv::Seg& s, bool hi) const;
   void drawBlock(QPainter& p, int b) const;
+  void drawBox(QPainter& p, const vv::Block& k, const QRect& r, bool sel) const;
   void drawPort(QPainter& p, std::size_t i) const;
   void drawLabel(QPainter& p, const vv::Label& l) const;
 
