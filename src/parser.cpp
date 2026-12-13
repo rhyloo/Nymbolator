@@ -115,7 +115,9 @@ private:
       return;
     }
     while (!end()) {
-      if (!acceptKw("end")) {
+      if (kw("constant")) {
+        sigDecl(ast_.consts);
+      } else if (!acceptKw("end")) {
         next();
       } else if (kwIn({"package", "configuration", "context", name}) || delim(";")) {
         skipStmt();
@@ -514,6 +516,8 @@ private:
         component(a.comps);
       } else if (kw("signal")) {
         sigDecl(a.sigs);
+      } else if (kw("constant")) {
+        sigDecl(a.consts);
       } else if (kw("alias")) {
         aliasDecl();
       } else if (kwIn({"function", "procedure", "impure", "pure"})) {

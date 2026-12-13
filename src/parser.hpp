@@ -71,7 +71,7 @@ struct Component {
 struct Arch {
   std::string_view name, entity;
   std::vector<Component> comps;
-  std::vector<Port> sigs;
+  std::vector<Port> sigs, consts;
   std::vector<std::pair<std::string_view, std::string_view>> aliases;
   std::vector<Enum> enums;
   std::vector<Stmt> body;
@@ -88,6 +88,7 @@ struct Note {
 struct Ast {
   std::vector<Entity> entities;
   std::vector<Arch> archs;
+  std::vector<Port> consts;
   std::uint32_t instances = 0;
 };
 

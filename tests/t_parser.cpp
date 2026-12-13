@@ -103,6 +103,25 @@ package e is end;)");
     QCOMPARE(p.ast.entities.size(), std::size_t(1));
     QCOMPARE(s(p.ast.entities[0].name), std::string("z"));
   }
+  void constants() {
+    const auto p = run(R"(
+package p is
+  constant A, B : integer := 3;
+  constant C : integer;
+end package p;
+package body p is constant C : integer := A * 2; end p;
+entity z is end;
+architecture rtl of z is
+  constant K : natural := C + 1;
+  constant D : natural;
+begin end;)");
+    QVERIFY(p.notes.empty());
+    std::string got;
+    for (const auto& c : p.ast.consts) got += s(c.name) + "=" + s(c.def) + "|";
+    QCOMPARE(QString::fromStdString(got), QStringLiteral("A=3|B=3|C=|C=A * 2|"));
+    QCOMPARE(p.ast.archs[0].consts.size(), std::size_t(2));
+    QCOMPARE(s(p.ast.archs[0].consts[0].def), std::string("C + 1"));
+  }
   void errors() {
     const auto p = run("entity a port (x : in bit); end; entity b is end; entity c is port (x in bit); end;\n"
                        "entity d is port (x : in bit) end; entity e is end; $ entity");
