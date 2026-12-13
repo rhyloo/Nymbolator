@@ -47,6 +47,7 @@ std::vector<vv::pal::Theme> allThemes() {
 constexpr int findWidth = 220;
 constexpr int reloadDelay = 300;
 constexpr std::size_t maxHops = 32;
+constexpr std::size_t foldAbove = 20;
 
 constexpr std::string_view reserved = " abs access after alias all and architecture array assert assume assume_guarantee attribute begin block body buffer bus case component configuration constant context cover default disconnect downto else elsif end entity exit fairness file for force function generate generic group guarded if impure in inertial inout is label library linkage literal loop map mod nand new next nor not null of on open or others out package parameter port postponed procedure process property protected pure range record register reject release rem report restrict restrict_guarantee return rol ror select sequence severity shared signal sla sll sra srl strong subtype then to transport type unaffected units until use variable vmode vprop vunit wait when while with xnor xor ";
 
@@ -280,6 +281,7 @@ void MainWindow::focusHit(int h) {
   const int nb = static_cast<int>(level_.blocks.size());
   const vv::Geometry& g = view_->geometry();
   if (h < nb) {
+    reveal(h);
     view_->select(h);
     view_->centerOn(g.boxes[h]);
   } else {
@@ -407,6 +409,7 @@ void MainWindow::showLevel() {
     level_ = vv::buildLevel(design_, p.back().bind);
   }
   const vv::Entity& e = project_->ast.entities[level_.ent];
+  open_.assign(level_.blocks.size(), level_.blocks.size() <= foldAbove);
   draw();
   crumbs_->setText(crumbs());
   export_->setEnabled(true);
@@ -446,7 +449,18 @@ void MainWindow::applyTheme(int i) {
 }
 
 void MainWindow::draw() {
-  view_->setContent(&level_, vv::layout(level_, view_->textMetric(), wires_->isChecked()), qs(project_->ast.entities[level_.ent].name));
+  shown_ = vv::fold(level_, open_);
+  view_->setContent(&shown_, vv::layout(shown_, view_->textMetric(), wires_->isChecked()), qs(project_->ast.entities[level_.ent].name));
+}
+
+void MainWindow::reveal(int block) {
+  bool closed = false;
+  for (int p = level_.blocks[block].parent; p >= 0; p = level_.blocks[p].parent) {
+    if (open_[p]) continue;
+    open_[p] = true;
+    closed = true;
+  }
+  if (closed) draw();
 }
 
 QString MainWindow::crumbs() const {
@@ -632,6 +646,12 @@ QString MainWindow::details() const { return details_->text(); }
 
 void MainWindow::enter(int block) {
   const vv::Block& b = level_.blocks[block];
+  if (b.kind == vv::BlockKind::Group) {
+    open_[block] = !open_[block];
+    draw();
+    view_->select(block);
+    return;
+  }
   if (b.fsm) {
     const auto& ast = project_->ast;
     const vv::Arch& arch = ast.archs[level_.arch];
@@ -694,7 +714,9 @@ void MainWindow::goTo(const QVariantList& path, bool enterLast) {
   }
   const auto entered = static_cast<qsizetype>(p.size()) - 1;
   navigate(std::move(p));
-  if (entered < path.size()) view_->select(path.back().toInt());
+  if (entered == path.size()) return;
+  reveal(path.back().toInt());
+  view_->select(path.back().toInt());
 }
 
 void MainWindow::start(const QStringList& args) {

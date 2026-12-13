@@ -1042,6 +1042,64 @@ private slots:
     QVERIFY(accepts(w, {QUrl::fromLocalFile(d.filePath(QStringLiteral("a.VHDL")))}, true));
     QCOMPARE(w.level().ent, w.design().find("a"));
   }
+  void folding() {
+    MainWindow w;
+    w.resize(1200, 800);
+    w.show();
+    QTemporaryDir d;
+    std::string src = "entity l is port (a : in bit; b : out bit); end; architecture r of l is begin b <= a; end;\n"
+                      "entity t is port (p : in bit; q : out bit); end;\n"
+                      "architecture r of t is signal s0, s1, s2, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, xa, xb, xc, xd : bit; begin\n"
+                      "g : for i in 0 to 1 generate u : entity work.l port map (a => p, b => s0);\n"
+                      "  h : if true generate deep : entity work.l port map (a => s0, b => s1); end generate; end generate;\n"
+                      "e : if true generate m : entity work.l port map (a => s1, b => s2); end generate;\n"
+                      "k : entity work.l port map (a => s2, b => q);\n"
+                      "x0 <= p; x1 <= x0; x2 <= x1; x3 <= x2; x4 <= x3; x5 <= x4; x6 <= x5; x7 <= x6; x8 <= x7; x9 <= x8; xa <= x9; xb <= xa; xc <= xb; xd <= xc;\n"
+                      "end;";
+    w.load(tmpProject(d, {{"a.vhd", src.c_str()}}));
+    w.setTop(w.design().find("t"));
+    const auto at = [&](const char* n) {
+      const auto& bs = w.level().blocks;
+      return static_cast<int>(std::find_if(bs.begin(), bs.end(), [&](const vv::Block& b) { return b.label.rfind(std::string(n) + ":", 0) == 0 || b.name() == n; }) - bs.begin());
+    };
+    const auto shown = [&](const char* n) { return w.view()->geometry().boxes[at(n)].w > 0; };
+    DiagramView* v = w.view();
+    QVERIFY(w.level().blocks.size() > 20);
+    QVERIFY(shown("g") && shown("e") && shown("k") && !shown("u") && !shown("h") && !shown("deep") && !shown("m"));
+    w.enter(at("g"));
+    QVERIFY(shown("u") && shown("h") && !shown("deep"));
+    QCOMPARE(v->selected(), at("g"));
+    w.enter(at("g"));
+    QVERIFY(!shown("u"));
+    v->select(at("e"));
+    QTest::keyClick(v, Qt::Key_Return);
+    QVERIFY(shown("m"));
+    const auto& re = v->geometry().boxes[at("e")];
+    QTest::mouseDClick(v, Qt::LeftButton, {}, v->view().map(QPoint(re.x + 3, re.y + 3)));
+    QVERIFY(!shown("m"));
+    v->select(at("g"));
+    QVERIFY(w.details().startsWith(QStringLiteral("<b>g: for i in 0 to 1</b>")));
+    for (int n = 0; n < static_cast<int>(w.level().nets.size()); ++n)
+      if (w.level().nets[n].name == "s1") v->selectNet(n);
+    QVERIFY(w.details().contains(QStringLiteral("deep")) && w.details().contains(QStringLiteral("<td>m</td>")));
+    w.enter(at("g"));
+    w.enter(at("k"));
+    w.back();
+    QVERIFY(!shown("u"));
+    auto* find = w.findChild<QLineEdit*>(QStringLiteral("find"));
+    find->setText(QStringLiteral("deep"));
+    QTest::keyClick(find, Qt::Key_Return);
+    QVERIFY(shown("deep") && shown("u"));
+    QCOMPARE(v->selected(), at("deep"));
+    QTest::keyClick(find, Qt::Key_Return);
+    QCOMPARE(v->selected(), at("deep"));
+    w.setTop(w.design().find("t"));
+    QVERIFY(!shown("deep"));
+    for (QTreeWidgetItemIterator it(w.tree()); *it; ++it)
+      if ((*it)->text(0).startsWith(QStringLiteral("deep"))) Q_EMIT w.tree()->itemClicked(*it, 0);
+    QVERIFY(shown("deep"));
+    QCOMPARE(v->selected(), at("deep"));
+  }
   void english() {
     MainWindow w;
     w.show();

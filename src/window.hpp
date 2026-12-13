@@ -79,12 +79,15 @@ private:
   };
   void showCode(Where at, bool mark);
   void applyCode();
+  void reveal(int block);
 
   QString path_;
   std::unique_ptr<vv::Project> project_;
   vv::Design design_;
   vv::Fsm machine_;
   vv::Level level_;
+  vv::Level shown_;
+  std::vector<bool> open_;
   std::vector<std::string> base_, diags_;
   std::vector<Path> history_;
   std::size_t at_ = 0;
