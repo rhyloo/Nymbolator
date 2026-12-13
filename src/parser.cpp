@@ -256,14 +256,86 @@ private:
     s.inst.id = ast_.instances++;
     out.push_back(std::move(s));
   }
-  void skipProcess() {
-    while (!end() && !(kw("end") && kwAtIn(pos_ + 1, {"process", "postponed"}))) next();
+  [[nodiscard]] bool target() const {
+    if (cur().kind != Tok::Id ||
+        kwIn({"if", "elsif", "case", "when", "for", "while", "loop", "wait", "return", "null", "exit", "next", "report", "assert", "with"}))
+      return false;
+    std::size_t i = pos_ + 1;
+    while (toks_[i].text == "(" || (toks_[i].text == "." && toks_[i + 1].kind == Tok::Id)) {
+      if (toks_[i].text == ".") {
+        i += 2;
+        continue;
+      }
+      int depth = 0;
+      do {
+        depth += static_cast<int>(toks_[i].text == "(") - static_cast<int>(toks_[i].text == ")");
+        ++i;
+      } while (depth > 0 && toks_[i].kind != Tok::End);
+    }
+    return toks_[i].kind == Tok::Delim && toks_[i].text == "<=";
+  }
+  void readId(Logic& l) {
+    if (cur().kind == Tok::Id) l.reads.push_back(cur().text);
+    next();
+  }
+  void process(Logic& l) {
+    l.kind = LogicKind::Process;
+    next();
+    if (acceptD("(")) {
+      while (!end() && !delim(")")) readId(l);
+      next();
+    }
+    while (!end() && !kw("begin")) next();
+    bool start = true;
+    while (!end() && !(kw("end") && kwAtIn(pos_ + 1, {"process", "postponed"}))) {
+      if (start && cur().kind == Tok::Id && toks_[pos_ + 1].text == ":") {
+        next();
+        next();
+        continue;
+      }
+      if (start && target()) {
+        l.writes.push_back(cur().text);
+        next();
+        start = false;
+        continue;
+      }
+      start = delim(";") || delim("=>") || kwIn({"begin", "then", "else", "loop", "is"});
+      readId(l);
+    }
     skipStmt();
   }
-  void stmt(std::vector<Stmt>& out) {
+  void concurrent(Logic& l) {
+    l.kind = LogicKind::Assign;
+    const bool sel = acceptKw("with");
+    while (sel && !end() && !kw("select") && !delim(";")) readId(l);
+    if (sel) {
+      acceptKw("select");
+      acceptD("?");
+    }
+    if (cur().kind == Tok::Id) {
+      l.writes.push_back(cur().text);
+      next();
+    }
+    while (!end() && !delim(";")) readId(l);
+    next();
+  }
+  void logic(std::vector<Logic>& out, std::string_view label, std::uint32_t off) {
+    Logic l;
+    l.label = label;
+    l.off = off;
+    if (kw("process")) {
+      process(l);
+    } else {
+      concurrent(l);
+    }
+    out.push_back(std::move(l));
+  }
+  void stmt(std::vector<Stmt>& out, std::vector<Logic>& lg) {
     if (cur().kind != Tok::Id || toks_[pos_ + 1].text != ":") {
-      if (kwIn({"process", "postponed"})) {
-        skipProcess();
+      const std::uint32_t off = cur().off;
+      acceptKw("postponed");
+      if (kwIn({"process", "with"}) || target()) {
+        logic(lg, {}, off);
       } else if (kw("component")) {
         component(arch_->comps);
       } else if (kw("begin")) {
@@ -291,8 +363,8 @@ private:
         expectD(")");
       }
       instance(s, out);
-    } else if (kw("process")) {
-      skipProcess();
+    } else if (kwIn({"process", "with"}) || target()) {
+      logic(lg, s.inst.label, s.inst.off);
     } else if (kwIn({"for", "if"})) {
       generate(s, out);
     } else if (kw("block")) {
@@ -326,7 +398,7 @@ private:
     while (!end() && !kw("generate")) next();
     s.header = span(b, pos_);
     expectKw("generate");
-    stmts(s.body);
+    stmts(s.body, s.logic);
   }
   void generate(Stmt& s, std::vector<Stmt>& out) {
     const std::string_view label = s.inst.label;
@@ -348,8 +420,8 @@ private:
     expectKw("generate");
     skipStmt();
   }
-  void stmts(std::vector<Stmt>& out) {
-    while (!end() && !kwIn({"end", "elsif", "else"})) stmt(out);
+  void stmts(std::vector<Stmt>& out, std::vector<Logic>& lg) {
+    while (!end() && !kwIn({"end", "elsif", "else"})) stmt(out, lg);
   }
   void architecture() {
     Arch a;
@@ -373,7 +445,7 @@ private:
       }
     }
     expectKw("begin");
-    stmts(a.body);
+    stmts(a.body, a.logic);
     endUnit();
     std::sort(a.sigs.begin(), a.sigs.end(), ci_less);
     if (!failed_) ast_.archs.push_back(std::move(a));

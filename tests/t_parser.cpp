@@ -217,6 +217,73 @@ architecture a2 of top is begin w : x port map (); end;)");
     QCOMPARE(p.ast.instances, 7U);
     QVERIFY(p.ast.archs[1].body[0].inst.ports.empty());
   }
+  void logicStatements() {
+    const auto p = run(R"(
+architecture r of e is
+  signal a, b, q, s, cnt, x, i, y, z : bit;
+begin
+  process (clk, rst)
+    variable v : integer;
+  begin
+    if rst = '1' then cnt <= (others => '0');
+    elsif rising_edge(clk) then
+      if a <= b then cnt <= cnt + 1; end if;
+      x(i) <= a; v := 3; r.f <= b;
+      case s is when '0' => q <= a; when others => null; end case;
+      for k in 0 to 1 loop z <= b; end loop;
+      lp : while a = '1' loop y <= a; end loop;
+      wait until (a) <= b;
+      if (a) <= b then null; end if;
+    else q <= b;
+    end if;
+  end process;
+  lbl : postponed process begin wait; end postponed process lbl;
+  y <= a and b;
+  c1 : z <= a when s = '1' else b;
+  postponed q <= a;
+  with s select q <= a when '0', b when others;
+  w2 : with s select ? x(3 downto 0) <= a when '0', b when others;
+  (a, b) <= z;
+  g : for k in 0 to 1 generate y <= a; u : entity work.leaf port map (a); end generate;
+end;)");
+    QVERIFY(p.notes.empty());
+    const auto& a = p.ast.archs[0];
+    QCOMPARE(a.logic.size(), std::size_t(7));
+    const auto& pr = a.logic[0];
+    QVERIFY(pr.kind == vv::LogicKind::Process && pr.label.empty());
+    std::string w;
+    for (const auto n : pr.writes) w += s(n) + " ";
+    QCOMPARE(w, std::string("cnt cnt x r q z y q "));
+    std::string r;
+    for (const auto n : pr.reads) r += s(n) + " ";
+    QVERIFY(r.starts_with("clk rst begin if rst "));
+    QVERIFY(r.find(" a b ") != std::string::npos && r.find(" i ") != std::string::npos && r.find(" v ") != std::string::npos);
+    QVERIFY(r.find(" if ") != std::string::npos);
+    QCOMPARE(s(a.logic[1].label), std::string("lbl"));
+    QVERIFY(a.logic[1].writes.empty());
+    const auto& y = a.logic[2];
+    QVERIFY(y.kind == vv::LogicKind::Assign && y.label.empty());
+    QCOMPARE(s(y.writes[0]), std::string("y"));
+    QCOMPARE(y.reads.size(), std::size_t(3));
+    QCOMPARE(s(a.logic[3].label), std::string("c1"));
+    QCOMPARE(s(a.logic[3].writes[0]), std::string("z"));
+    QCOMPARE(s(a.logic[4].writes[0]), std::string("q"));
+    QCOMPARE(s(a.logic[5].writes[0]), std::string("q"));
+    QCOMPARE(s(a.logic[5].reads[0]), std::string("s"));
+    QCOMPARE(s(a.logic[6].label), std::string("w2"));
+    QCOMPARE(s(a.logic[6].writes[0]), std::string("x"));
+    QVERIFY(a.body.size() == 1 && a.body[0].logic.size() == 1 && a.body[0].body.size() == 1);
+    QCOMPARE(s(a.body[0].logic[0].writes[0]), std::string("y"));
+    QCOMPARE(p.ast.instances, 1U);
+    QCOMPARE(run("architecture r of e is begin with s select (a, b) <= x when others; end;").ast.archs[0].logic[0].writes.size(), std::size_t(0));
+    QCOMPARE(run("architecture r of e is begin with s; end;").ast.archs[0].logic.size(), std::size_t(1));
+    QCOMPARE(run("architecture r of e is begin y.f <= a; end;").ast.archs[0].logic.size(), std::size_t(1));
+    QCOMPARE(run("architecture r of e is begin y(1 <= a; end;").notes.size(), std::size_t(1));
+    QVERIFY(run("architecture r of e is begin x.'1' <= a; end;").ast.archs[0].logic.empty());
+    for (const char* cut : {"process (a", "process is", "with s", "y <= a"})
+      QCOMPARE(run(std::string("architecture r of e is begin ") + cut).notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture r of e is begin l : assert a; end;").ast.archs[0].body.size(), std::size_t(0));
+  }
   void archErrors() {
     const auto p = run("architecture a of e is begin u : entity work.x port map (a => b; end; entity ok is end;"
                        "architecture b of e is begin u : entity work.(r) port map (a); end;"

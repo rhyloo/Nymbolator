@@ -37,11 +37,21 @@ struct Instance {
 
 enum class GenKind : std::uint8_t { None, For, If };
 
+enum class LogicKind : std::uint8_t { Process, Assign };
+
+struct Logic {
+  LogicKind kind = LogicKind::Process;
+  std::string_view label;
+  std::vector<std::string_view> reads, writes;
+  std::uint32_t off = 0;
+};
+
 struct Stmt {
   GenKind gen = GenKind::None;
   Instance inst;
   std::string_view header;
   std::vector<Stmt> body;
+  std::vector<Logic> logic;
 };
 
 struct Component {
@@ -55,6 +65,7 @@ struct Arch {
   std::vector<Component> comps;
   std::vector<std::string_view> sigs;
   std::vector<Stmt> body;
+  std::vector<Logic> logic;
   std::uint32_t file = 0;
   std::uint32_t off = 0;
 };
