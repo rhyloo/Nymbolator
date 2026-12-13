@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
+#include <QDockWidget>
 #include <QDragEnterEvent>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -24,7 +25,6 @@
 #include <QSettings>
 #include <QShortcut>
 #include <QStandardPaths>
-#include <QSplitter>
 #include <QTextBlock>
 #include <QTimer>
 #include <QToolBar>
@@ -44,9 +44,6 @@ std::vector<vv::pal::Theme> allThemes() {
   v.insert(v.end(), own.begin(), own.end());
   return v;
 }
-constexpr int treeWidth = 240;
-constexpr int viewWidth = 1000;
-constexpr int panelWidth = 320;
 constexpr int findWidth = 220;
 constexpr int reloadDelay = 300;
 
@@ -91,7 +88,6 @@ MainWindow::MainWindow()
   codeLater_->setSingleShot(true);
   connect(codeLater_, &QTimer::timeout, this, &MainWindow::applyCode);
   setAcceptDrops(true);
-  auto* split = new QSplitter(this);
   auto* left = new QWidget;
   auto* lay = new QVBoxLayout(left);
   lay->setContentsMargins(0, 0, 0, 0);
@@ -108,17 +104,18 @@ MainWindow::MainWindow()
   code_->setObjectName(QStringLiteral("code"));
   code_->setReadOnly(true);
   code_->setLineWrapMode(QPlainTextEdit::NoWrap);
-  auto* right = new QSplitter(Qt::Vertical);
-  right->addWidget(scroll);
-  right->addWidget(code_);
-  split->addWidget(tree_);
-  split->addWidget(left);
-  split->addWidget(right);
-  split->setStretchFactor(1, 1);
-  split->setSizes({treeWidth, viewWidth, panelWidth});
+  const auto dock = [this](const QString& title, QWidget* w, Qt::DockWidgetArea area) {
+    auto* d = new QDockWidget(title, this);
+    d->setObjectName(title);
+    d->setWidget(w);
+    addDockWidget(area, d);
+  };
+  dock(QStringLiteral("Jerarquía"), tree_, Qt::LeftDockWidgetArea);
+  dock(QStringLiteral("Detalles"), scroll, Qt::RightDockWidgetArea);
+  dock(QStringLiteral("Código"), code_, Qt::RightDockWidgetArea);
   connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), false); });
   connect(tree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), true); });
-  setCentralWidget(split);
+  setCentralWidget(left);
   connect(view_, &DiagramView::blockSelected, this, &MainWindow::showDetails);
   connect(view_, &DiagramView::netSelected, this, &MainWindow::showNet);
   crumbs_->setTextFormat(Qt::RichText);
@@ -142,6 +139,7 @@ MainWindow::MainWindow()
   statusBar()->addPermanentWidget(warnings_);
   warnings_->hide();
   QToolBar* tb = addToolBar(QStringLiteral("principal"));
+  tb->setObjectName(QStringLiteral("principal"));
   tb->setObjectName(QStringLiteral("principal"));
   struct Act {
     const char* text;
@@ -209,6 +207,12 @@ MainWindow::MainWindow()
     find_->setFocus();
     find_->selectAll();
   });
+  restoreState(QSettings(confPath(), QSettings::IniFormat).value(QStringLiteral("ventana")).toByteArray());
+}
+
+void MainWindow::closeEvent(QCloseEvent* e) {
+  QSettings(confPath(), QSettings::IniFormat).setValue(QStringLiteral("ventana"), saveState());
+  QMainWindow::closeEvent(e);
 }
 
 namespace {

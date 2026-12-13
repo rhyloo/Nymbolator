@@ -5,6 +5,8 @@
 #include <QStyle>
 #include <QAction>
 #include <QComboBox>
+#include <QDockWidget>
+#include <QMenu>
 #include <QTreeWidget>
 #include <QFileDialog>
 #include <QInputDialog>
@@ -830,6 +832,36 @@ private slots:
     check();
     th->setCurrentIndex(0);
     Q_EMIT th->activated(0);
+  }
+  void docks() {
+    const QString conf = qEnvironmentVariable("XDG_CONFIG_HOME") + QStringLiteral("/vhdlview/vhdlview.conf");
+    QFile::remove(conf);
+    {
+      MainWindow w;
+      w.show();
+      auto* tree = w.findChild<QDockWidget*>(QStringLiteral("Jerarquía"));
+      auto* info = w.findChild<QDockWidget*>(QStringLiteral("Detalles"));
+      auto* code = w.findChild<QDockWidget*>(QStringLiteral("Código"));
+      QVERIFY(tree && info && code);
+      QCOMPARE(tree->widget(), w.tree());
+      QCOMPARE(code->widget()->objectName(), QStringLiteral("code"));
+      QCOMPARE(w.dockWidgetArea(tree), Qt::LeftDockWidgetArea);
+      QCOMPARE(w.dockWidgetArea(info), Qt::RightDockWidgetArea);
+      QCOMPARE(w.dockWidgetArea(code), Qt::RightDockWidgetArea);
+      QVERIFY(info->geometry().bottom() < code->geometry().top());
+      std::unique_ptr<QMenu> menu(w.createPopupMenu());
+      const QList<QAction*> acts = menu->actions();
+      QVERIFY(std::any_of(acts.begin(), acts.end(), [](QAction* a) { return a->text() == QStringLiteral("Código"); }));
+      w.addDockWidget(Qt::LeftDockWidgetArea, code);
+      info->close();
+      w.close();
+    }
+    MainWindow w;
+    w.show();
+    QCOMPARE(w.dockWidgetArea(w.findChild<QDockWidget*>(QStringLiteral("Código"))), Qt::LeftDockWidgetArea);
+    QVERIFY(w.findChild<QDockWidget*>(QStringLiteral("Detalles"))->isHidden());
+    w.close();
+    QFile::remove(conf);
   }
   void hierarchyTree() {
     MainWindow w;

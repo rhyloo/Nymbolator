@@ -45,6 +45,7 @@ protected:
   void mousePressEvent(QMouseEvent* e) override;
   void dragEnterEvent(QDragEnterEvent* e) override;
   void dropEvent(QDropEvent* e) override;
+  void closeEvent(QCloseEvent* e) override;
 
 private:
   struct Step {
