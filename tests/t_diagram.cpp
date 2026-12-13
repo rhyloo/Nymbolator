@@ -271,6 +271,24 @@ private slots:
     QVERIFY(!v.exportTo(d.filePath(QStringLiteral("no/c.png"))));
     QVERIFY(!v.exportTo(d.filePath(QStringLiteral("no/c.pdf"))));
   }
+  void tabSkipsHidden() {
+    DiagramView v;
+    v.resize(600, 400);
+    const vv::Level l = sample();
+    std::vector<bool> open(l.blocks.size(), true);
+    open[3] = false;
+    const vv::Level f = vv::fold(l, open);
+    v.setContent(&f, vv::layout(f, v.textMetric()), QStringLiteral("top"));
+    v.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&v));
+    v.setFocus();
+    v.select(3);
+    QTest::keyClick(&v, Qt::Key_Tab);
+    QCOMPARE(v.selected(), 0);
+    QTest::keyClick(&v, Qt::Key_Backtab);
+    QCOMPARE(v.selected(), 3);
+    QCOMPARE(v.blockAt(QPoint(0, 0)), -1);
+  }
   void fitClamps() {
     DiagramView v;
     v.resize(800, 600);

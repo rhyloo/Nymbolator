@@ -189,7 +189,10 @@ void DiagramView::keyPressEvent(QKeyEvent* e) {
 bool DiagramView::focusNextPrevChild(bool next) {
   const int n = static_cast<int>(geo_.boxes.size());
   if (n == 0) return QWidget::focusNextPrevChild(next);
-  select(selected_ < 0 ? (next ? 0 : n - 1) : (selected_ + (next ? 1 : n - 1)) % n);
+  const int step = next ? 1 : n - 1;
+  int b = selected_ < 0 ? (next ? 0 : n - 1) : (selected_ + step) % n;
+  while (geo_.boxes[b].w == 0) b = (b + step) % n;
+  select(b);
   return true;
 }
 
