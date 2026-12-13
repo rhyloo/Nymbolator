@@ -83,6 +83,13 @@ std::string slice(std::string_view actual);
 Pin pinOf(const Port& p, const Env& env = {});
 AssocKind classify(std::string_view actual, const std::vector<std::string_view>& visible, std::string_view& net);
 Level buildLevel(const Design& d, const Bind& b);
+
+struct Hop {
+  std::string where;
+  std::string_view net;
+};
+
+std::vector<Hop> trace(const Design& d, const Bind& b, std::string_view net, const std::string& where);
 Level stateLevel(const Fsm& m, const Level& parent);
 
 }

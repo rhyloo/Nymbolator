@@ -431,6 +431,22 @@ private slots:
     const vv::Level root = vv::buildLevel(x.d, x.d.root(x.d.find("leaf")));
     QCOMPARE(root.ports[0].width + root.ports[1].width, std::string("[4:0][6:0]"));
   }
+  void trace() {
+    const Fx x({{"a.vhd", "entity leaf is port (x : in bit); end; architecture r of leaf is begin end;\n"
+                          "entity mid is port (m : in bit); end; architecture r of mid is begin\n"
+                          "l1 : entity work.leaf port map (x => m); l2 : entity work.leaf port map (x => m); end;\n"
+                          "entity cyc is port (c : in bit); end; architecture r of cyc is begin z : entity work.cyc port map (c => c); end;\n"
+                          "entity top is end; architecture r of top is signal s, t : bit; begin\n"
+                          "u : entity work.mid port map (m => s); k : entity work.cyc port map (c => s); b : nobox port map (s); t <= '1'; end;"}});
+    const auto run = [&](std::string_view net) {
+      std::string got;
+      for (const auto& h : vv::trace(x.d, x.d.root(x.d.find("top")), net, "top")) got += h.where + ":" + std::string(h.net) + "|";
+      return got;
+    };
+    QCOMPARE(run("s"), std::string("top:s|top / u:m|top / u / l1:x|top / u / l2:x|top / k:c|"));
+    QCOMPARE(run("t"), std::string("top:t|"));
+    QCOMPARE(run("nope"), std::string("top:nope|"));
+  }
   void empty() {
     const Fx f({{"n.txt", "x"}});
     QCOMPARE(f.d.top, -1);

@@ -473,4 +473,30 @@ std::string Block::name() const {
   return c > 0 ? label.substr(0, c) : label.substr(c + 3);
 }
 
+namespace {
+
+void walkNet(const Design& d, const Bind& b, std::string_view net, const std::string& where, std::vector<int>& stack, std::vector<Hop>& out) {
+  out.push_back({where, net});
+  const Level l = buildLevel(d, b);
+  const auto it = std::find_if(l.nets.begin(), l.nets.end(), [&](const Net& n) { return ci_equal(n.name, net); });
+  if (it == l.nets.end()) return;
+  for (const End& e : it->ends) {
+    if (e.block < 0) continue;
+    const Block& k = l.blocks[e.block];
+    if (!k.enterable() || std::find(stack.begin(), stack.end(), k.bind.arch) != stack.end()) continue;
+    stack.push_back(k.bind.arch);
+    walkNet(d, k.bind, k.pins[e.pin].name, where + " / " + std::string(k.inst->label), stack, out);
+    stack.pop_back();
+  }
+}
+
+}
+
+std::vector<Hop> trace(const Design& d, const Bind& b, std::string_view net, const std::string& where) {
+  std::vector<int> stack{b.arch};
+  std::vector<Hop> out;
+  walkNet(d, b, net, where, stack, out);
+  return out;
+}
+
 }
