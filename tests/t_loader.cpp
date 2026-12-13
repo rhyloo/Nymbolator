@@ -94,6 +94,27 @@ private slots:
     p = vv::loadProject(r / "empty");
     QCOMPARE(p.diags, std::vector<std::string>{"no hay ficheros VHDL"});
   }
+  void equivalences() {
+    QTemporaryDir tmp;
+    const fs::path r = tmp.path().toStdString();
+    put(r / ".h.vhd", "entity h is end;");
+    put(r / ".vhd", "entity dot is end;");
+    put(r / "B.vhd", "entity b is end;");
+    put(r / "a.vhd", "entity a is end;");
+    put(r / "z.vhd", "entity z is end;");
+    put(r / "\xc3\xb1.vhd", "entity n is end;");
+    put(r / "data/t.txt", "entity lf is end;");
+    fs::create_symlink(r / "data/t.txt", r / "lf.vhd");
+    put(r / "locked/q.vhd", "entity q is end;");
+    fs::permissions(r / "locked", fs::perms::none);
+    const vv::Project p = vv::loadProject(r);
+    fs::permissions(r / "locked", fs::perms::owner_all);
+    std::vector<std::string> paths;
+    for (const auto& f : p.files) paths.push_back(f.path);
+    QCOMPARE(paths, (std::vector<std::string>{".h.vhd", "B.vhd", "a.vhd", "lf.vhd", "z.vhd", "\xc3\xb1.vhd"}));
+    QVERIFY(p.diags.empty());
+    QCOMPARE(p.files[3].text, std::string("entity lf is end;"));
+  }
   void fixture() {
     const vv::Project p = vv::loadProject(VV_FIXTURE);
     QVERIFY(p.diags.empty());
