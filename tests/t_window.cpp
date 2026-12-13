@@ -1,6 +1,7 @@
 #include "window.hpp"
 #include <QAction>
 #include <QComboBox>
+#include <QTreeWidget>
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QLabel>
@@ -300,6 +301,56 @@ private slots:
     QVERIFY(fill > inner.width() * inner.height() / 2);
     QVERIFY(w.details().startsWith(QStringLiteral("<b>&lt;=</b> <br>Fuente: top.vhd:")));
     QVERIFY(w.details().contains(QStringLiteral("<b>Lee</b><br><br><br><b>Escribe</b><br>rst")));
+  }
+  void hierarchyTree() {
+    MainWindow w;
+    w.resize(1400, 800);
+    w.show();
+    w.load(QStringLiteral(VV_FIXTURE));
+    QTreeWidget* t = w.tree();
+    QCOMPARE(t->topLevelItemCount(), 1);
+    QTreeWidgetItem* root = t->topLevelItem(0);
+    QCOMPARE(root->text(0), QStringLiteral("top"));
+    QCOMPARE(root->childCount(), 9);
+    QTreeWidgetItem* sseg = root->child(2);
+    QCOMPARE(sseg->text(0), QStringLiteral("SSEG_CONTROLLER : sseg_controller"));
+    QCOMPARE(sseg->childCount(), 3);
+    QCOMPARE(root->child(0)->childCount(), 0);
+    QCOMPARE(t->currentItem(), root);
+    QTreeWidgetItem* i2c = root->child(3)->child(1);
+    QCOMPARE(i2c->text(0), QStringLiteral("i2c_master : i2c_master"));
+    Q_EMIT t->itemClicked(i2c, 0);
+    QCOMPARE(w.crumbs(), QStringLiteral("<a href=\"0\">top</a> / ov7670_configuration"));
+    QCOMPARE(w.level().blocks[w.view()->selected()].name(), std::string("i2c_master"));
+    QCOMPARE(t->currentItem(), root->child(3));
+    Q_EMIT t->itemActivated(i2c, 0);
+    QCOMPARE(w.level().ent, w.design().find("i2c_master"));
+    QCOMPARE(t->currentItem(), i2c);
+    w.back();
+    QCOMPARE(t->currentItem(), root->child(3));
+    Q_EMIT t->itemActivated(root->child(0), 0);
+    QCOMPARE(w.level().ent, w.design().find("top"));
+    QCOMPARE(w.view()->selected(), 0);
+    Q_EMIT t->itemClicked(root, 0);
+    QCOMPARE(w.crumbs(), QStringLiteral("top"));
+    QCOMPARE(t->currentItem(), root);
+    w.enter(2);
+    QCOMPARE(t->currentItem(), sseg);
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity p is port (a : in bit); end; architecture r of p is begin u : entity work.q port map (a); end;\n"
+                                    "entity q is port (a : in bit); end; architecture r of q is begin v : entity work.p port map (a); g : for i in 0 to 1 generate x : entity work.q port map (a); end generate; end;\n"
+                                    "entity t is port (a : in bit); end; architecture r of t is begin w : entity work.p port map (a); end;"}}));
+    root = t->topLevelItem(0);
+    QCOMPARE(root->text(0), QStringLiteral("t"));
+    QTreeWidgetItem* q = root->child(0)->child(0);
+    QCOMPARE(q->childCount(), 2);
+    QCOMPARE(q->child(0)->childCount(), 0);
+    QCOMPARE(q->child(1)->childCount(), 1);
+    QCOMPARE(q->child(1)->child(0)->childCount(), 0);
+    QTemporaryDir e;
+    w.load(tmpProject(e, {{"b.vhd", "entity b is port (a : in bit); end; entity c is port (a : in bit); end;"}}));
+    w.findChild<QInputDialog*>()->reject();
+    QCOMPARE(t->topLevelItemCount(), 0);
   }
   void topSelector() {
     MainWindow w;

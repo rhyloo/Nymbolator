@@ -13,6 +13,7 @@
 #include <QSplitter>
 #include <QTimer>
 #include <QToolBar>
+#include <QTreeWidget>
 #include <QVBoxLayout>
 
 namespace {
@@ -20,7 +21,7 @@ QString qs(std::string_view s) { return QString::fromUtf8(s.data(), static_cast<
 }
 
 MainWindow::MainWindow()
-    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox) {
+    : view_(new DiagramView), warnings_(new QLabel(this)), crumbs_(new QLabel), details_(new QLabel), tops_(new QComboBox), tree_(new QTreeWidget) {
   setWindowTitle(QStringLiteral("vhdlview"));
   QTimer::singleShot(0, this, [this] {
     QFont bold = font();
@@ -41,9 +42,13 @@ MainWindow::MainWindow()
   details_->setTextFormat(Qt::RichText);
   details_->setTextInteractionFlags(Qt::TextSelectableByMouse);
   details_->setContentsMargins(vv::geo::pad, vv::geo::pad, vv::geo::pad, vv::geo::pad);
+  tree_->setHeaderHidden(true);
+  split->addWidget(tree_);
   split->addWidget(left);
   split->addWidget(scroll);
-  split->setStretchFactor(0, 1);
+  split->setStretchFactor(1, 1);
+  connect(tree_, &QTreeWidget::itemClicked, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), false); });
+  connect(tree_, &QTreeWidget::itemActivated, this, [this](QTreeWidgetItem* i) { goTo(i->data(0, Qt::UserRole).toList(), true); });
   setCentralWidget(split);
   connect(view_, &DiagramView::blockSelected, this, &MainWindow::showDetails);
   connect(view_, &DiagramView::netSelected, this, &MainWindow::showNet);
@@ -107,6 +112,7 @@ void MainWindow::dropEvent(QDropEvent* e) {
 
 void MainWindow::load(const QString& path) {
   view_->setContent(nullptr, {}, {});
+  tree_->clear();
   history_.clear();
   at_ = 0;
   crumbs_->clear();
@@ -143,6 +149,7 @@ void MainWindow::setTop(int ent) {
   history_ = {{{design_.root(ent), qs(project_->ast.entities[ent].name)}}};
   at_ = 0;
   tops_->setCurrentIndex(tops_->findData(ent));
+  buildTree();
   showLevel();
 }
 
@@ -160,6 +167,10 @@ void MainWindow::showLevel() {
   view_->setContent(&level_, vv::layout(level_, view_->textMetric()), qs(e.name));
   crumbs_->setText(crumbs());
   details_->clear();
+  QVariantList idx;
+  for (std::size_t i = 1; i < p.size(); ++i) idx << p[i].block;
+  for (QTreeWidgetItemIterator it(tree_); *it; ++it)
+    if ((*it)->data(0, Qt::UserRole).toList() == idx) tree_->setCurrentItem(*it);
   diags_ = base_;
   diags_.insert(diags_.end(), level_.diags.begin(), level_.diags.end());
   showDiags();
@@ -261,8 +272,49 @@ void MainWindow::enter(int block) {
   const vv::Block& b = level_.blocks[block];
   if (!b.enterable()) return;
   Path p = history_[at_];
-  p.push_back({b.bind, qs(b.inst->label)});
+  p.push_back({b.bind, qs(b.inst->label), block});
   navigate(std::move(p));
+}
+
+void MainWindow::buildTree() {
+  tree_->clear();
+  auto* root = new QTreeWidgetItem(tree_, {history_[0][0].name});
+  root->setData(0, Qt::UserRole, QVariantList());
+  std::vector<int> stack{history_[0][0].bind.arch};
+  addLevel(root, history_[0][0].bind, {}, stack);
+  root->setExpanded(true);
+}
+
+void MainWindow::addLevel(QTreeWidgetItem* item, const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack) {
+  const vv::Level l = vv::buildLevel(design_, bind);
+  std::vector<QTreeWidgetItem*> items(l.blocks.size());
+  for (std::size_t b = 0; b < l.blocks.size(); ++b) {
+    const vv::Block& k = l.blocks[b];
+    if (k.kind == vv::BlockKind::Logic) continue;
+    auto* child = new QTreeWidgetItem(k.parent < 0 ? item : items[k.parent], {QString::fromStdString(k.label)});
+    items[b] = child;
+    QVariantList p = path;
+    p << static_cast<int>(b);
+    child->setData(0, Qt::UserRole, p);
+    if (!k.enterable() || std::find(stack.begin(), stack.end(), k.bind.arch) != stack.end()) continue;
+    stack.push_back(k.bind.arch);
+    addLevel(child, k.bind, p, stack);
+    stack.pop_back();
+  }
+}
+
+void MainWindow::goTo(const QVariantList& path, bool enterLast) {
+  Path p{history_[at_].front()};
+  const auto n = static_cast<qsizetype>(path.size()) - static_cast<qsizetype>(!enterLast);
+  for (qsizetype i = 0; i < n; ++i) {
+    const vv::Level l = vv::buildLevel(design_, p.back().bind);
+    const vv::Block& b = l.blocks[path[i].toInt()];
+    if (!b.enterable()) break;
+    p.push_back({b.bind, qs(b.inst->label), path[i].toInt()});
+  }
+  const auto entered = static_cast<qsizetype>(p.size()) - 1;
+  navigate(std::move(p));
+  if (entered < path.size()) view_->select(path.back().toInt());
 }
 
 void MainWindow::back() {

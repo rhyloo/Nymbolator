@@ -2,11 +2,14 @@
 #include "diagram.hpp"
 #include "model.hpp"
 #include <QMainWindow>
+#include <QVariant>
 #include <memory>
 
 class QComboBox;
 class QLabel;
 class QMimeData;
+class QTreeWidget;
+class QTreeWidgetItem;
 
 class MainWindow : public QMainWindow {
   Q_OBJECT
@@ -24,6 +27,7 @@ public:
   void up();
   [[nodiscard]] QString crumbs() const;
   [[nodiscard]] QString details() const;
+  [[nodiscard]] QTreeWidget* tree() const { return tree_; }
 
 protected:
   void mousePressEvent(QMouseEvent* e) override;
@@ -34,6 +38,7 @@ private:
   struct Step {
     vv::Bind bind;
     QString name;
+    int block = -1;
   };
   using Path = std::vector<Step>;
   void navigate(Path p);
@@ -42,6 +47,9 @@ private:
   void showNet(int net);
   void openDialog(bool folder);
   void showDiags();
+  void buildTree();
+  void addLevel(QTreeWidgetItem* item, const vv::Bind& bind, const QVariantList& path, std::vector<int>& stack);
+  void goTo(const QVariantList& path, bool enterLast);
 
   std::unique_ptr<vv::Project> project_;
   vv::Design design_;
@@ -54,4 +62,5 @@ private:
   QLabel* crumbs_;
   QLabel* details_;
   QComboBox* tops_;
+  QTreeWidget* tree_;
 };
