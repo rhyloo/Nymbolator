@@ -296,6 +296,36 @@ private slots:
     QCOMPARE(std::count_if(g.labels.begin(), g.labels.end(), [](const vv::Label& x) { return x.kind == LabelKind::Ip; }), 1);
     QVERIFY(g.boxes[0].w >= tw("process") + tw("FSM") + 3 * vv::geo::pad);
   }
+  void hidden() {
+    const vv::Level l = chain();
+    std::vector<bool> open(l.blocks.size(), true);
+    open[6] = false;
+    const vv::Level f = vv::fold(l, open);
+    QVERIFY(f.blocks[7].hidden && !f.blocks[6].hidden);
+    const vv::Geometry g = vv::layout(f, metrics);
+    QCOMPARE(g.boxes.size(), l.blocks.size());
+    QCOMPARE(g.boxes[7], vv::Rect{});
+    QVERIFY(g.pins[7].empty() && g.pinSides[7].empty());
+    vv::Level c = f;
+    c.blocks.pop_back();
+    const vv::Geometry e = vv::layout(c, metrics);
+    valid(e, c);
+    QVERIFY(std::equal(e.boxes.begin(), e.boxes.end(), g.boxes.begin()));
+    QVERIFY(std::equal(e.pins.begin(), e.pins.end(), g.pins.begin()));
+    QCOMPARE(g.segs, e.segs);
+    QCOMPARE(g.frame, e.frame);
+    vv::Level m = f;
+    std::swap(m.blocks[0], m.blocks[7]);
+    for (auto& n : m.nets)
+      for (auto& k : n.ends) k.block = k.block == 0 ? 7 : k.block;
+    m.blocks[0].parent = 6;
+    const vv::Geometry h = vv::layout(m, metrics);
+    QCOMPARE(h.boxes[0], vv::Rect{});
+    QVERIFY(h.boxes[7].w > 0 && h.pins[7].size() == m.blocks[7].pins.size());
+    const vv::Rect& in = h.boxes[5];
+    const vv::Rect& out = h.boxes[4];
+    QVERIFY(in.x > out.x && in.y > out.y && in.x + in.w < out.x + out.w && in.y + in.h < out.y + out.h);
+  }
   void emptyLevel() {
     vv::Level l;
     l.ports = {pin("x", Dir::In)};

@@ -666,6 +666,31 @@ bool global(const Net& n) {
   return hit && n.ends.size() >= minGlobal;
 }
 
-Geometry layout(const Level& l, const TextMetrics& tm, bool wires) { return Layout(l, tm, wires).run(); }
+Geometry layout(const Level& l, const TextMetrics& tm, bool wires) {
+  const std::size_t nb = l.blocks.size();
+  if (std::none_of(l.blocks.begin(), l.blocks.end(), [](const Block& b) { return b.hidden; })) return Layout(l, tm, wires).run();
+  std::vector<int> idx(nb, -1);
+  Level c{l.ent, l.arch, l.ports, {}, l.nets, {}};
+  for (std::size_t b = 0; b < nb; ++b) {
+    if (l.blocks[b].hidden) continue;
+    idx[b] = static_cast<int>(c.blocks.size());
+    c.blocks.push_back(l.blocks[b]);
+  }
+  for (auto& k : c.blocks) k.parent = k.parent < 0 ? -1 : idx[k.parent];
+  for (auto& n : c.nets)
+    for (auto& e : n.ends) e.block = e.block < 0 ? -1 : idx[e.block];
+  Geometry g = Layout(c, tm, wires).run();
+  Geometry o = g;
+  o.boxes.assign(nb, {});
+  o.pins.assign(nb, {});
+  o.pinSides.assign(nb, {});
+  for (std::size_t b = 0; b < nb; ++b) {
+    if (idx[b] < 0) continue;
+    o.boxes[b] = g.boxes[idx[b]];
+    o.pins[b] = std::move(g.pins[idx[b]]);
+    o.pinSides[b] = std::move(g.pinSides[idx[b]]);
+  }
+  return o;
+}
 
 }
