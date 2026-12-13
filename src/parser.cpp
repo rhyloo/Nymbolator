@@ -219,11 +219,34 @@ private:
     while (!end() && !(kw("end") && !kwAtIn(pos_ + 1, {"if", "loop", "case"}))) next();
     skipStmt();
   }
-  void sigDecl(std::vector<std::string_view>& out) {
+  void sigDecl(std::vector<Port>& out) {
     next();
-    out.push_back(ident());
-    while (acceptD(",")) out.push_back(ident());
+    std::vector<std::string_view> names{ident()};
+    while (acceptD(",")) names.push_back(ident());
+    Port p;
+    if (acceptD(":")) {
+      const std::size_t tb = pos_;
+      skipBalanced(Stop::Assign);
+      p.type = span(tb, pos_);
+      range(p, tb, pos_);
+    }
+    for (const auto n : names) {
+      p.name = n;
+      out.push_back(p);
+    }
     skipStmt();
+  }
+  void aliasDecl() {
+    next();
+    const std::string_view name = ident();
+    while (!end() && !kw("is") && !delim(";")) next();
+    if (acceptKw("is") && cur().kind == Tok::Id) arch_->aliases.emplace_back(name, cur().text);
+    skipStmt();
+  }
+  [[nodiscard]] std::string_view sig(std::string_view n) const {
+    for (const auto& [a, t] : arch_->aliases)
+      if (ci_equal(a, n)) return t;
+    return n;
   }
   void assocs(std::vector<Assoc>& out) {
     expectD("(");
@@ -275,7 +298,7 @@ private:
     return toks_[i].kind == Tok::Delim && toks_[i].text == "<=";
   }
   void readId(Logic& l) {
-    if (cur().kind == Tok::Id) l.reads.push_back(cur().text);
+    if (cur().kind == Tok::Id) l.reads.push_back(sig(cur().text));
     next();
   }
   void process(Logic& l) {
@@ -294,7 +317,7 @@ private:
         continue;
       }
       if (start && target()) {
-        l.writes.push_back(cur().text);
+        l.writes.push_back(sig(cur().text));
         next();
         start = false;
         continue;
@@ -313,7 +336,7 @@ private:
       acceptD("?");
     }
     if (cur().kind == Tok::Id) {
-      l.writes.push_back(cur().text);
+      l.writes.push_back(sig(cur().text));
       next();
     }
     while (!end() && !delim(";")) readId(l);
@@ -338,6 +361,10 @@ private:
         logic(lg, {}, off);
       } else if (kw("component")) {
         component(arch_->comps);
+      } else if (kw("signal")) {
+        sigDecl(arch_->sigs);
+      } else if (kw("alias")) {
+        aliasDecl();
       } else if (kw("begin")) {
         next();
       } else {
@@ -368,9 +395,9 @@ private:
     } else if (kwIn({"for", "if"})) {
       generate(s, out);
     } else if (kw("block")) {
-      skipNested("block", s.inst.off, "bloque no soportado: se omite");
+      block(s, out);
     } else if (kw("case")) {
-      skipNested("generate", s.inst.off, "case generate no soportado: se omite");
+      caseGenerate(s, out);
     } else if (acceptKw("component") ||
                (cur().kind == Tok::Id && (kwAtIn(pos_ + 1, {"port", "generic"}) || toks_[pos_ + 1].text == ";"))) {
       s.inst.viaComponent = true;
@@ -380,18 +407,39 @@ private:
       skipStmt();
     }
   }
-  void skipNested(std::string_view word, std::uint32_t off, std::string_view what) {
-    notes_.push_back({off, std::string(what)});
-    int depth = 0;
-    while (!end()) {
-      if (kw("end") && kwAt(pos_ + 1, word)) {
-        next();
-        if (--depth == 0) break;
-      } else if (kw(word)) {
-        ++depth;
-      }
-      next();
+  void block(Stmt& s, std::vector<Stmt>& out) {
+    s.gen = GenKind::Block;
+    next();
+    if (acceptD("(")) {
+      skipBalanced();
+      expectD(")");
     }
+    acceptKw("is");
+    stmts(s.body, s.logic);
+    expectKw("end");
+    expectKw("block");
+    skipStmt();
+    out.push_back(std::move(s));
+  }
+  void caseGenerate(const Stmt& s, std::vector<Stmt>& out) {
+    while (!end() && !kw("generate")) next();
+    expectKw("generate");
+    while (kw("when")) {
+      Stmt alt;
+      alt.gen = GenKind::Case;
+      alt.inst.label = s.inst.label;
+      alt.inst.off = cur().off;
+      next();
+      const std::size_t b = pos_;
+      while (!end() && !delim("=>")) next();
+      alt.header = span(b, pos_);
+      expectD("=>");
+      stmts(alt.body, alt.logic);
+      if (kw("end") && !kwAt(pos_ + 1, "generate")) skipStmt();
+      out.push_back(std::move(alt));
+    }
+    expectKw("end");
+    expectKw("generate");
     skipStmt();
   }
   void alternative(Stmt& s, std::size_t b) {
@@ -421,7 +469,7 @@ private:
     skipStmt();
   }
   void stmts(std::vector<Stmt>& out, std::vector<Logic>& lg) {
-    while (!end() && !kwIn({"end", "elsif", "else"})) stmt(out, lg);
+    while (!end() && !kwIn({"end", "elsif", "else", "when"})) stmt(out, lg);
   }
   void architecture() {
     Arch a;
@@ -438,6 +486,8 @@ private:
         component(a.comps);
       } else if (kw("signal")) {
         sigDecl(a.sigs);
+      } else if (kw("alias")) {
+        aliasDecl();
       } else if (kwIn({"function", "procedure", "impure", "pure"})) {
         subprogram();
       } else {
@@ -447,7 +497,7 @@ private:
     expectKw("begin");
     stmts(a.body, a.logic);
     endUnit();
-    std::sort(a.sigs.begin(), a.sigs.end(), ci_less);
+    std::sort(a.sigs.begin(), a.sigs.end(), [](const Port& x, const Port& y) { return ci_less(x.name, y.name); });
     if (!failed_) ast_.archs.push_back(std::move(a));
   }
   void entity() {

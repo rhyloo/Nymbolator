@@ -142,6 +142,57 @@ private slots:
     QVERIFY(net("tmp") == l.nets.end() && net("own") == l.nets.end() && net("lone") == l.nets.end());
     QCOMPARE(net("e")->ends.size(), std::size_t(1));
   }
+  void localSignals() {
+    const Fx f({{"a.vhd", "entity leaf is port (a : in bit; q : out bit_vector(3 downto 0)); end; architecture r of leaf is begin end;\n"
+                          "entity t is port (d : in bit; y : out bit_vector(3 downto 0)); end;\n"
+                          "architecture r of t is signal r : bit_vector(3 downto 0); signal c : bit; alias ra is r; begin\n"
+                          "g : for i in 0 to 1 generate signal tmp : bit_vector(3 downto 0); begin\n"
+                          "u : entity work.leaf port map (a => c, q => tmp); r <= tmp; end generate;\n"
+                          "y <= ra; c <= d;\n"
+                          "end;"}});
+    const vv::Level l = vv::buildLevel(f.d, f.d.root(f.d.find("t")));
+    const auto pins = [&](std::size_t b) {
+      std::string r;
+      for (const auto& p : l.blocks[b].pins) r += (p.dir == vv::Dir::In ? "<" : ">") + std::string(p.name) + (p.bus ? p.width : "") + " ";
+      return r;
+    };
+    QCOMPARE(l.blocks.size(), std::size_t(2 + 3));
+    QCOMPARE(pins(2), std::string("<r[3:0] >y[3:0] "));
+    QCOMPARE(pins(3), std::string("<d >c "));
+    QCOMPARE(pins(4), std::string("<tmp[3:0] >r[3:0] "));
+    QCOMPARE(l.blocks[4].parent, 0);
+    const auto tmp = std::find_if(l.nets.begin(), l.nets.end(), [&](const vv::Net& x) { return x.name == "tmp"; });
+    QVERIFY(tmp != l.nets.end());
+    QCOMPARE(tmp->ends.size(), std::size_t(2));
+  }
+  void stressDesign() {
+    const vv::Project p = vv::loadProject(VV_STRESS);
+    QVERIFY(p.diags.empty());
+    const vv::Design d = vv::elaborate(p);
+    QVERIFY(d.diags.empty());
+    QCOMPARE(d.top, d.find("cpu"));
+    const vv::Level l = vv::buildLevel(d, d.root(d.top));
+    std::string groups;
+    for (const auto& b : l.blocks)
+      if (b.kind == vv::BlockKind::Group) groups += b.label + "|";
+    QCOMPARE(QString::fromStdString(groups),
+             QStringLiteral("stages: for i in 0 to STAGES-1|g_alu: if USE_ALU|g_alu: if not USE_ALU|g_alu: else|g_case: when 0|g_case: when others|blk: block|"));
+    const auto net = [&](const vv::Level& lv, std::string_view n) {
+      const auto it = std::find_if(lv.nets.begin(), lv.nets.end(), [&](const vv::Net& x) { return x.name == n; });
+      return it == lv.nets.end() ? std::size_t(0) : it->ends.size();
+    };
+    QVERIFY(net(l, "acc") >= 2);
+    QVERIFY(net(l, "dout") >= 2);
+    QCOMPARE(net(l, "tmp"), std::size_t(2));
+    const vv::Level a = vv::buildLevel(d, d.root(d.find("alu")));
+    const auto y = std::find_if(a.blocks.begin(), a.blocks.end(), [](const vv::Block& b) {
+      return b.kind == vv::BlockKind::Logic && b.pins.size() == 2 && b.pins[1].name == "y";
+    });
+    QVERIFY(y != a.blocks.end());
+    QCOMPARE(std::string(y->pins[0].name), std::string("r"));
+    QVERIFY(y->pins[0].bus);
+    QCOMPARE(y->pins[0].width, std::string("[W-1:0]"));
+  }
   void fixtureLogic() {
     const vv::Project p = vv::loadProject(VV_FIXTURE);
     const vv::Design d = vv::elaborate(p);

@@ -310,7 +310,7 @@ void MainWindow::showDetails(int block) {
     const auto list = [&](const std::vector<std::string_view>& v) {
       QStringList r;
       for (const auto n : v) {
-        const bool sig = std::binary_search(arch.sigs.begin(), arch.sigs.end(), n, vv::ci_less);
+        const bool sig = std::any_of(arch.sigs.begin(), arch.sigs.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n); });
         if (sig || std::any_of(ports.begin(), ports.end(), [&](const vv::Port& p) { return vv::ci_equal(p.name, n); })) r << qs(n);
       }
       r.removeDuplicates();

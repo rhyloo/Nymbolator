@@ -223,7 +223,8 @@ public:
     }
     if (arch < 0) return;
     const Arch& a = p_.ast.archs[arch];
-    visible_.insert(visible_.end(), a.sigs.begin(), a.sigs.end());
+    sigs_ = &a.sigs;
+    for (const auto& sg : a.sigs) visible_.push_back(sg.name);
     std::sort(visible_.begin(), visible_.end(), ci_less);
     walk(a.body, -1);
     gather(a.logic, a.body, -1);
@@ -252,7 +253,12 @@ private:
       if (s.gen != GenKind::None) {
         b.kind = BlockKind::Group;
         const bool els = s.gen == GenKind::If && s.header == "else";
-        b.label = std::string(s.inst.label) + (s.gen == GenKind::For ? ": for " : els ? ": " : ": if ") + std::string(s.header);
+        const char* pre = s.gen == GenKind::For     ? ": for "
+                          : s.gen == GenKind::Case  ? ": when "
+                          : s.gen == GenKind::Block ? ": block"
+                          : els                     ? ": "
+                                                    : ": if ";
+        b.label = std::string(s.inst.label) + pre + std::string(s.header);
         l_.blocks.push_back(std::move(b));
         groupOf_[&s] = static_cast<int>(l_.blocks.size()) - 1;
         walk(s.body, static_cast<int>(l_.blocks.size()) - 1);
@@ -345,8 +351,8 @@ private:
         for (const auto n : *side) {
           if (use[low(n)] < 2) continue;
           const auto port = std::find_if(l_.ports.begin(), l_.ports.end(), [&](const Pin& x) { return ci_equal(x.name, n); });
-          const bool isPort = port != l_.ports.end();
-          b.pins.push_back({n, side == &p.in ? Dir::In : Dir::Out, isPort && port->bus, isPort ? port->width : std::string()});
+          const Pin like = port != l_.ports.end() ? *port : pinOf(*std::find_if(sigs_->begin(), sigs_->end(), [&](const Port& x) { return ci_equal(x.name, n); }));
+          b.pins.push_back({n, side == &p.in ? Dir::In : Dir::Out, like.bus, like.width});
           l_.nets[netIndex(n, true)].ends.push_back({bi, static_cast<int>(b.pins.size()) - 1, AssocKind::Resolved, n});
         }
       }
@@ -374,6 +380,7 @@ private:
   const Project& p_;
   Level l_;
   std::vector<std::string_view> visible_;
+  const std::vector<Port>* sigs_ = nullptr;
   std::map<const Stmt*, int> groupOf_;
   std::vector<Pending> pending_;
   std::vector<std::string_view> exprUse_;

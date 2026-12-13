@@ -174,8 +174,8 @@ architecture a2 of top is begin w : x port map (); end;)");
     QCOMPARE(s(a.entity), std::string("top"));
     QCOMPARE(a.file, 7U);
     QCOMPARE(a.sigs.size(), std::size_t(2));
-    QCOMPARE(s(a.sigs[0]), std::string("A"));
-    QCOMPARE(s(a.sigs[1]), std::string("b"));
+    QCOMPARE(s(a.sigs[0].name), std::string("A"));
+    QCOMPARE(s(a.sigs[1].name), std::string("b"));
     QCOMPARE(a.comps.size(), std::size_t(3));
     QCOMPARE(s(a.comps[0].name), std::string("clk_gen"));
     QCOMPARE(a.comps[0].ports.size(), std::size_t(2));
@@ -321,12 +321,10 @@ architecture a of e is begin
   last : c4;
 end;)");
     QCOMPARE(p.ast.archs.size(), std::size_t(1));
-    QCOMPARE(p.notes.size(), std::size_t(2));
-    QCOMPARE(p.notes[0].msg, std::string("bloque no soportado: se omite"));
-    QCOMPARE(p.notes[1].msg, std::string("case generate no soportado: se omite"));
+    QVERIFY(p.notes.empty());
     const auto& a = p.ast.archs[0];
     QCOMPARE(a.comps.size(), std::size_t(1));
-    QCOMPARE(a.body.size(), std::size_t(5));
+    QCOMPARE(a.body.size(), std::size_t(8));
     const auto& g1 = a.body[0];
     QVERIFY(g1.gen == vv::GenKind::For);
     QCOMPARE(s(g1.inst.label), std::string("g1"));
@@ -341,7 +339,53 @@ end;)");
     QCOMPARE(s(a.body[2].inst.label), std::string("g3"));
     QCOMPARE(s(a.body[3].header), std::string("else"));
     QCOMPARE(s(a.body[3].body[0].inst.target), std::string("c3"));
-    QCOMPARE(s(a.body[4].inst.label), std::string("last"));
+    const auto& b1 = a.body[4];
+    QVERIFY(b1.gen == vv::GenKind::Block);
+    QCOMPARE(s(b1.inst.label), std::string("b1"));
+    QVERIFY(b1.header.empty());
+    QCOMPARE(b1.body.size(), std::size_t(2));
+    QVERIFY(b1.body[0].gen == vv::GenKind::Block);
+    QCOMPARE(b1.body[0].logic.size(), std::size_t(1));
+    QCOMPARE(s(b1.body[1].inst.target), std::string("c9"));
+    QVERIFY(a.body[5].gen == vv::GenKind::Case);
+    QCOMPARE(s(a.body[5].inst.label), std::string("cg"));
+    QCOMPARE(s(a.body[5].header), std::string("a"));
+    QVERIFY(a.body[5].body[0].gen == vv::GenKind::For);
+    QCOMPARE(s(a.body[6].header), std::string("others"));
+    QVERIFY(a.body[6].body.empty());
+    QCOMPARE(s(a.body[7].inst.label), std::string("last"));
+  }
+  void caseAndBlock() {
+    const auto p = run(R"(
+architecture r of e is
+begin
+  g : case N generate
+    when 0 => y <= a;
+    when 1 | 2 =>
+      signal t : bit;
+    begin
+      u : entity work.leaf port map (t);
+    end;
+    when alt : others => v : entity work.leaf port map (a);
+  end generate g;
+  b2 : block (clk = '1') is
+    signal q : bit;
+  begin
+    w : entity work.leaf port map (q);
+  end block b2;
+end;)");
+    QVERIFY(p.notes.empty());
+    const auto& a = p.ast.archs[0];
+    QCOMPARE(a.body.size(), std::size_t(4));
+    QCOMPARE(s(a.body[0].header), std::string("0"));
+    QCOMPARE(a.body[0].logic.size(), std::size_t(1));
+    QCOMPARE(s(a.body[1].header), std::string("1 | 2"));
+    QCOMPARE(s(a.body[1].body[0].inst.label), std::string("u"));
+    QCOMPARE(s(a.body[2].header), std::string("alt : others"));
+    QCOMPARE(s(a.body[2].body[0].inst.label), std::string("v"));
+    QVERIFY(a.body[3].gen == vv::GenKind::Block);
+    QCOMPARE(s(a.body[3].body[0].inst.label), std::string("w"));
+    QCOMPARE(a.sigs.size(), std::size_t(2));
   }
   void fixture() {
     QDirIterator it(QStringLiteral(VV_FIXTURE), {QStringLiteral("*.vhd")}, QDir::Files, QDirIterator::Subdirectories);
@@ -360,6 +404,43 @@ end;)");
     QCOMPARE(files, 23);
     QCOMPARE(archs, std::size_t(22));
   }
+  void localsAndAliases() {
+    const auto p = run(R"(
+architecture r of e is
+  signal r1 : std_logic_vector(7 downto 0) := (others => '0');
+  signal b, a : bit := '0';
+  signal n;
+  alias ra is r1(7 downto 0);
+  alias rb : bit is a;
+  alias rc is;
+  alias rd;
+begin
+  g : for i in 0 to 1 generate
+    signal tmp : unsigned(3 downto 0);
+    alias ta is tmp;
+  begin
+    y <= ra;
+    rb <= ta;
+    process (ta) begin rb <= ra; end process;
+  end generate;
+end;)");
+    QVERIFY(p.notes.empty());
+    const auto& a = p.ast.archs[0];
+    QCOMPARE(a.sigs.size(), std::size_t(5));
+    std::string names;
+    for (const auto& x : a.sigs) names += s(x.name) + (x.bus ? "[" + s(x.range) + "]" + std::to_string(x.width) : "") + " ";
+    QCOMPARE(names, std::string("a b n r1[7 downto 0]8 tmp[3 downto 0]4 "));
+    QCOMPARE(a.aliases.size(), std::size_t(3));
+    QCOMPARE(s(a.aliases[0].first) + s(a.aliases[0].second), std::string("rar1"));
+    QCOMPARE(s(a.aliases[1].first) + s(a.aliases[1].second), std::string("rba"));
+    QCOMPARE(s(a.aliases[2].first) + s(a.aliases[2].second), std::string("tatmp"));
+    const auto& lg = a.body[0].logic;
+    QCOMPARE(lg.size(), std::size_t(3));
+    QCOMPARE(s(lg[0].writes[0]) + s(lg[0].reads[0]), std::string("yr1"));
+    QCOMPARE(s(lg[1].writes[0]) + s(lg[1].reads[0]), std::string("atmp"));
+    QCOMPARE(s(lg[2].writes[0]) + s(lg[2].reads[0]), std::string("atmp"));
+    QVERIFY(std::find(lg[2].reads.begin(), lg[2].reads.end(), "r1") != lg[2].reads.end());
+  }
   void truncated() {
     QCOMPARE(run("entity").notes.size(), std::size_t(1));
     QCOMPARE(run("entity x is port (a : in").notes.size(), std::size_t(1));
@@ -370,7 +451,11 @@ end;)");
     QCOMPARE(run("package p is end").notes.size(), std::size_t(0));
     QCOMPARE(run("architecture a of e is begin g : for i in 0 to 1").notes.size(), std::size_t(1));
     QCOMPARE(run("architecture a of e is begin g : if c generate u : x; else").notes.size(), std::size_t(1));
-    QCOMPARE(run("architecture a of e is begin b : block begin").notes.size(), std::size_t(2));
+    QCOMPARE(run("architecture a of e is begin b : block begin").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is begin b : block (c").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is begin g : case x").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is begin g : case x generate when 0").notes.size(), std::size_t(1));
+    QCOMPARE(run("architecture a of e is alias x").notes.size(), std::size_t(1));
   }
 };
 

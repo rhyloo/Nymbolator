@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace vv {
@@ -35,7 +36,7 @@ struct Instance {
   std::uint32_t off = 0;
 };
 
-enum class GenKind : std::uint8_t { None, For, If };
+enum class GenKind : std::uint8_t { None, For, If, Case, Block };
 
 enum class LogicKind : std::uint8_t { Process, Assign };
 
@@ -63,7 +64,8 @@ struct Component {
 struct Arch {
   std::string_view name, entity;
   std::vector<Component> comps;
-  std::vector<std::string_view> sigs;
+  std::vector<Port> sigs;
+  std::vector<std::pair<std::string_view, std::string_view>> aliases;
   std::vector<Stmt> body;
   std::vector<Logic> logic;
   std::uint32_t file = 0;
