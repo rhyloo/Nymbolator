@@ -569,13 +569,20 @@ void MainWindow::showDetails(int block) {
 }
 
 void MainWindow::showNet(int net) {
-  const vv::Net& n = level_.nets[net];
-  QString t = QStringLiteral("<b>Red %1</b><br><br><b>Extremos</b><br>").arg(view_->netName(net).toHtmlEscaped());
-  for (const auto& e : n.ends) {
-    const QString end = e.block < 0 ? QStringLiteral("puerto ") + qs(level_.ports[e.pin].name)
-                                    : QString::fromStdString(level_.blocks[e.block].name()) + QLatin1Char('.') + qs(level_.blocks[e.block].pins[e.pin].name);
-    t += end.toHtmlEscaped() + QStringLiteral("<br>");
+  QStringList part(3);
+  for (const auto& e : level_.nets[net].ends) {
+    const bool port = e.block < 0;
+    const vv::Pin& p = port ? level_.ports[e.pin] : level_.blocks[e.block].pins[e.pin];
+    const QString end = port ? QStringLiteral("puerto ") + qs(p.name) : QString::fromStdString(level_.blocks[e.block].name()) + QLatin1Char('.') + qs(p.name);
+    qsizetype k = 2;
+    if (p.dir == vv::Dir::In) k = port ? 0 : 1;
+    if (p.dir == vv::Dir::Out || p.dir == vv::Dir::Buffer) k = port ? 1 : 0;
+    part[k] += end.toHtmlEscaped() + QStringLiteral("<br>");
   }
+  for (qsizetype k = 0; k < 2; ++k)
+    if (part[k].isEmpty()) part[k] = QStringLiteral("ninguno<br>");
+  QString t = QStringLiteral("<b>Red %1</b><br><br><b>Escriben</b><br>%2<br><b>Leen</b><br>%3").arg(view_->netName(net).toHtmlEscaped(), part[0], part[1]);
+  if (!part[2].isEmpty()) t += QStringLiteral("<br><b>Inout o sin dirección</b><br>") + part[2];
   details_->setText(t);
 }
 

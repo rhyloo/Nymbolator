@@ -282,8 +282,8 @@ private slots:
     QTest::mouseClick(v, Qt::LeftButton, {}, v->view().map(QPoint(s->r.x + s->r.w / 2, s->r.y + s->r.h / 2)));
     QCOMPARE(v->selectedNet(), clk);
     const QString d = w.details();
-    QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Extremos</b><br>")));
-    QCOMPARE(d.count(QStringLiteral("<br>")), 3 + 11);
+    QVERIFY(d.startsWith(QStringLiteral("<b>Red clk</b><br><br><b>Escriben</b><br>puerto clk<br><br><b>Leen</b><br>")));
+    QCOMPARE(d.count(QStringLiteral("<br>")), 5 + 11);
     QVERIFY(d.contains(QStringLiteral("process.clk<br>")));
     QVERIFY(d.contains(QStringLiteral("puerto clk<br>")));
     QVERIFY(d.contains(QStringLiteral("frame_buffer.clka<br>")) && d.contains(QStringLiteral("xclk_pll.clk_in1<br>")));
@@ -293,6 +293,29 @@ private slots:
     QCOMPARE(v->netName(v->selectedNet()), QStringLiteral("clk"));
     w.up();
     QCOMPARE(v->selectedNet(), clk);
+  }
+  void netDirections() {
+    MainWindow w;
+    w.show();
+    QTemporaryDir d;
+    w.load(tmpProject(d, {{"a.vhd", "entity leaf is port (a : in bit; y : out bit; z : inout bit); end;\n"
+                                    "entity top is port (i : in bit; o : out bit; b : buffer bit; io : inout bit); end;\n"
+                                    "architecture r of top is signal s, u : bit; begin\n"
+                                    "u1 : entity work.leaf port map (a => i, y => s, z => io);\n"
+                                    "u2 : nobox port map (s, u);\n"
+                                    "o <= s; b <= i; end;"}}));
+    const auto net = [&](std::string_view n) {
+      const auto& nets = w.level().nets;
+      w.view()->selectNet(static_cast<int>(std::find_if(nets.begin(), nets.end(), [&](const vv::Net& x) { return x.name == n; }) - nets.begin()));
+      return w.details();
+    };
+    const QString w2 = QStringLiteral("<br><br><b>Leen</b><br>");
+    const QString other = QStringLiteral("<br><b>Inout o sin dirección</b><br>");
+    QCOMPARE(net("i"), QStringLiteral("<b>Red i</b><br><br><b>Escriben</b><br>puerto i") + w2 + QStringLiteral("u1.a<br>&lt;=.i<br>"));
+    QCOMPARE(net("s"), QStringLiteral("<b>Red s</b><br><br><b>Escriben</b><br>u1.y") + w2 + QStringLiteral("&lt;=.s<br>") + other + QStringLiteral("u2.<br>"));
+    QCOMPARE(net("u"), QStringLiteral("<b>Red u</b><br><br><b>Escriben</b><br>ninguno") + w2 + QStringLiteral("ninguno<br>") + other + QStringLiteral("u2.<br>"));
+    QCOMPARE(net("io"), QStringLiteral("<b>Red io</b><br><br><b>Escriben</b><br>ninguno") + w2 + QStringLiteral("ninguno<br>") + other + QStringLiteral("u1.z<br>puerto io<br>"));
+    QCOMPARE(net("b"), QStringLiteral("<b>Red b</b><br><br><b>Escriben</b><br>&lt;=.b") + w2 + QStringLiteral("puerto b<br>"));
   }
   void globalWires() {
     MainWindow w;
