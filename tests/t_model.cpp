@@ -336,6 +336,19 @@ private slots:
     QCOMPARE(f.names(f.d.proposed), std::string("a b "));
     QCOMPARE(f.names(f.d.testbenches), std::string("c "));
   }
+  void fsmMark() {
+    const Fx x({{"a.vhd", "entity det is port (clk, x : in bit; y : out bit); end;\n"
+                          "architecture r of det is type st is (A, B); type op_t is (P, Q); signal cur, nxt : st; signal op : op_t; signal k : bit; begin\n"
+                          "comb : process (cur, x) begin case cur is when A => if x = '1' then nxt <= B; end if; when B => nxt <= A; end case; end process;\n"
+                          "seq : process (clk) begin if rising_edge(clk) then cur <= nxt; end if; end process;\n"
+                          "other : process (clk) begin op <= P; k <= x; end process;\n"
+                          "w : process begin cur <= A; wait; end process;\n"
+                          "y <= k; end;"}});
+    const vv::Level l = vv::buildLevel(x.d, x.d.root(x.d.find("det")));
+    std::string marks;
+    for (const auto& b : l.blocks) marks += b.name() + (b.fsm ? "+ " : "- ");
+    QCOMPARE(marks, std::string("comb+ seq+ other- w+ <=- "));
+  }
   void empty() {
     const Fx f({{"n.txt", "x"}});
     QCOMPARE(f.d.top, -1);

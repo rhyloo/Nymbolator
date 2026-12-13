@@ -285,6 +285,17 @@ private slots:
     QVERIFY(w.boxes[1].x > w.boxes[0].x);
     QVERIFY(vv::layout(chain(), metrics, true) == vv::layout(chain(), metrics));
   }
+  void fsmTag() {
+    vv::Level l;
+    l.blocks = {blk("comb : process", {pin("x", Dir::In)}, -1, vv::BlockKind::Logic), blk("p : process", {pin("x", Dir::In)}, -1, vv::BlockKind::Logic)};
+    l.blocks[0].fsm = true;
+    const vv::Geometry g = vv::layout(l, metrics);
+    valid(g, l);
+    const vv::Label* t = find(g, "FSM", LabelKind::Ip);
+    QVERIFY(t && g.boxes[0].contains({t->r.x, t->r.y}));
+    QCOMPARE(std::count_if(g.labels.begin(), g.labels.end(), [](const vv::Label& x) { return x.kind == LabelKind::Ip; }), 1);
+    QVERIFY(g.boxes[0].w >= tw("process") + tw("FSM") + 3 * vv::geo::pad);
+  }
   void emptyLevel() {
     vv::Level l;
     l.ports = {pin("x", Dir::In)};

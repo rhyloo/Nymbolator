@@ -33,11 +33,14 @@ constexpr int frameMargin = 20;
 constexpr int sweeps = 4;
 constexpr std::string_view sep = " : ";
 constexpr std::string_view ipMark = "IP";
+constexpr std::string_view fsmMark = "FSM";
 constexpr std::size_t minGlobal = 3;
 
 int roundTo(int v, int residue) { return v + ((residue - v) % grid + grid) % grid; }
 
 int jogY(int j) { return j == 0 ? 0 : jogFirst + grid * (j - 1); }
+
+std::string_view markOf(const Block& k) { return k.bind.ip ? ipMark : k.fsm ? fsmMark : std::string_view{}; }
 
 std::string instOf(const Block& k) { return k.label.substr(0, k.label.find(sep)); }
 
@@ -139,7 +142,8 @@ private:
       (l ? left : right) = std::max(l ? left : right, tw(pinText(p)));
       ++(l ? nl : nr);
     }
-    const int ip = k.bind.ip ? tw(ipMark) + pad : 0;
+    const std::string_view tag = markOf(k);
+    const int ip = tag.empty() ? 0 : tw(tag) + pad;
     r.w = std::max({minBox, tw(entOf(k)) + 2 * pad + ip, tw(instOf(k)), left + right + 2 * (marker + gap) + midGap});
     r.h = header_ + std::max({nl, nr, 1}) * pitch_;
   }
@@ -547,7 +551,8 @@ private:
       const std::string ent = entOf(k);
       if (!inst.empty()) label({r.x, r.y - lineGap - fh_, tw(inst), fh_}, inst, LabelKind::Instance);
       label({r.x + pad, r.y + gap, tw(ent), fh_}, ent, LabelKind::Entity);
-      if (k.bind.ip) label({r.x + r.w - pad - tw(ipMark), r.y + gap, tw(ipMark), fh_}, std::string(ipMark), LabelKind::Ip);
+      const std::string_view tag = markOf(k);
+      if (!tag.empty()) label({r.x + r.w - pad - tw(tag), r.y + gap, tw(tag), fh_}, std::string(tag), LabelKind::Ip);
       for (std::size_t i = 0; i < k.pins.size(); ++i) {
         const std::string text = pinText(k.pins[i]);
         const int w = tw(text);

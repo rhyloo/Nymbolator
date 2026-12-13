@@ -46,6 +46,7 @@ struct Block {
   const Instance* inst = nullptr;
   const Logic* logic = nullptr;
   Bind bind;
+  bool fsm = false;
   [[nodiscard]] bool enterable() const { return bind.arch >= 0; }
   [[nodiscard]] std::string name() const;
 };

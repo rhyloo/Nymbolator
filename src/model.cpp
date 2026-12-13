@@ -1,4 +1,5 @@
 #include "model.hpp"
+#include "fsm.hpp"
 #include <algorithm>
 #include <map>
 
@@ -329,6 +330,11 @@ private:
   }
 
   void logic() {
+    const auto types = stateTypes(p_.ast.archs[l_.arch]);
+    const auto state = [&](std::string_view n) {
+      const auto it = std::find_if(sigs_->begin(), sigs_->end(), [&](const Port& x) { return ci_equal(x.name, n); });
+      return it != sigs_->end() && std::any_of(types.begin(), types.end(), [&](std::string_view t) { return ci_equal(t, it->type); });
+    };
     std::map<std::string, int> use;
     for (auto& p : pending_) {
       p.out = visibleOf(p.l->writes);
@@ -345,6 +351,7 @@ private:
       b.kind = BlockKind::Logic;
       b.parent = p.parent;
       b.logic = p.l;
+      b.fsm = std::any_of(p.in.begin(), p.in.end(), state) || std::any_of(p.out.begin(), p.out.end(), state);
       b.label = std::string(p.l->label) + " : " + (p.l->kind == LogicKind::Process ? "process" : "<=");
       const int bi = static_cast<int>(l_.blocks.size());
       for (const auto* side : {&p.in, &p.out}) {
