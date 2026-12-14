@@ -24,7 +24,7 @@ Expensive, closed-source giants like Vivado (AMD) and Quartus (Intel) have built
 
 Point it at a folder and it works out the hierarchy, draws every level as blocks and wires, and lets you walk through the design the way you would read the code. It is aimed at studying other people's designs and reviewing your own. It only reads: it never modifies, moves or runs anything in the project, and it never touches the network.
 
-[[./docs/upcounter.png]]
+[[./media/upcounter.png]]
 
 #+begin_quote
 *Beta.* This is the second life of Nymbolator. The alpha (a C tool that drew one VHDL file as SVG) lives on in the =v0.1.0-alpha= tag. The beta is a rewrite in C++20 and Qt 6, built spec-first, with full test coverage and hard performance budgets.
@@ -53,15 +53,15 @@ Point it at a folder and it works out the hierarchy, draws every level as blocks
 ** Result
 A signal selected: who writes it, who reads it, and its path through the hierarchy.
 
-[[./docs/signal.png]]
+[[./media/signal.png]]
 
 The JTAG TAP state machine of [[https://github.com/stnolting/neorv32][neorv32]]'s debug transport module.
 
-[[./docs/fsm.png]]
+[[./media/fsm.png]]
 
 The KiCad theme, with a process and its state machine.
 
-[[./docs/kicad.png]]
+[[./media/kicad.png]]
 
 The screenshots show the up-counter exercise from [[https://github.com/rhyloo/VHDL_at_University][VHDL_at_University]], and [[https://github.com/stnolting/neorv32][neorv32]] (BSD-3-Clause), opened straight from its =rtl/core= folder.
 
@@ -129,25 +129,31 @@ Colour keys: =canvas frame blockFill blockHead blockBorder blockText pinText ipF
 ** Why did I start Nymbolator?
 I wanted to understand and edit this repo: [[https://github.com/jasonsetiawan/ov7670_vga_Nexys2]]. I thought it would be great to have a tool that let me see how the module was done. I mean, I can draw manually and read the code, but if you can do something like =./plot_this=, I prefer it.
 
-** Why in C?
-I have two main reasons to use C:
+** Why was the alpha in C, and why C++ and Qt now?
+The alpha was written in C for two reasons:
 
 - First, I had problems with Python and Symbolator. Since Python is part of Debian-based distros, installing a package like =pip install <package>= is a mess now. I mean, I don't want to create an environment for every code I write or test. Also, =--break-system-packages= is not a good solution; you are breaking something. I didn't want it for my project.
 
 - Second, I wanted to practice my C skills and remember how pointers, opening files, etc., worked.
 
-** Why C++ and Qt now?
-The alpha answered "can I draw one file?". The beta answers "can I read a whole project?". That needs a window you can navigate, zoom and click, and Qt gives me that without leaving the system packages: =qt6-base-dev= from the distro and nothing else. Everything else (lexer, parser, model, layout) is still my own code, with no third-party libraries. The same reasons as the C version still apply: no Python environments, and a small, fast binary.
+The alpha answered "can I draw one file?". The beta tries to answer "can I read a whole project?", and that needs a window you can navigate, zoom and click. C++20 and Qt 6 give me that while keeping the first reason intact: Qt comes from the distro packages (=qt6-base-dev=), there is no Python environment to set up, and the result is a single small binary. The lexer, parser, model and layout are still my own code, with no third-party libraries.
 
-** Are you sure there aren't tools like this?
-I think the answer is "no," unless I lost my search skills because of AI. If you have a tool suggestion, I am open to using it. Here are some links I visited before:
+** Aren't there tools that already do this?
+Yes, some do part of it, and you may prefer them:
 
-- [[https://www.reddit.com/r/FPGA/comments/7s1x3c/vhdl_tools_for_visualizing_the_components_and/][Reddit Thread]] (8 years ago)
+- The elaborated schematics of Vivado (AMD) and Quartus (Intel): complete, but they come with a multi-gigabyte install, and the project has to be set up in the tool first.
+- [[https://www.sigasi.com/][Sigasi]]: a commercial VHDL/Verilog IDE with block and state machine diagrams.
+
+When I started I couldn't find a lightweight, standalone tool that drew a design at block diagram level (these threads were my starting point). Nymbolator still aims at that niche: open a folder, read the design as block diagrams, follow signals across the hierarchy, and close it, with nothing to set up and nothing written to your project.
+
+- [[https://www.reddit.com/r/FPGA/comments/7s1x3c/vhdl_tools_for_visualizing_the_components_and/][Reddit Thread]] (2018)
   - /Netlistsvg/ is at RTL level, I wanted something at block diagram level.
-- [[https://stackoverflow.com/questions/12102842/graph-schematic-generator-for-vhdl][StackOverflow]] (13 years ago)
-- [[https://groups.google.com/g/comp.lang.vhdl/c/YnuxOCE56kg?pli=1][Google Groups]] (26 years ago!)
-- [[https://www.reddit.com/r/FPGA/comments/lmsyxo/tool_for_architectural_level_blockdiagram_design/][Reddit Thread]] (5 years ago)
-- [[https://stackoverflow.com/questions/1156243/program-for-drawing-vhdl-block-diagrams][StackOverflow]] (16 years ago)
+- [[https://stackoverflow.com/questions/12102842/graph-schematic-generator-for-vhdl][StackOverflow]] (2012)
+- [[https://groups.google.com/g/comp.lang.vhdl/c/YnuxOCE56kg?pli=1][Google Groups]] (1999)
+- [[https://www.reddit.com/r/FPGA/comments/lmsyxo/tool_for_architectural_level_blockdiagram_design/][Reddit Thread]] (2021)
+- [[https://stackoverflow.com/questions/1156243/program-for-drawing-vhdl-block-diagrams][StackOverflow]] (2009)
+
+If you know a tool that does this better, tell me: I am open to using it.
 
 ** How can I help?
 This is a beta, and feedback from real designs is what it needs most. Open an issue with the project (or the snippet) that draws badly, and say what you expected to see.
