@@ -4,7 +4,7 @@ A small, fast desktop viewer that turns a VHDL project into navigable block diag
 
 It only reads: it never modifies, moves or runs anything in the project, and it never touches the network.
 
-![Top level of neorv32: generate groups folded, block names readable at a glance](docs/overview.png)
+![An up-counter with input synchronisers: the instance selected, its generics and ports in the details panel, its code on the right](docs/upcounter.png)
 
 > **Beta.** This is the second life of Nymbolator. The alpha (a C tool that rendered one VHDL file to SVG) lives on in the `v0.1.0-alpha` tag. The beta is a rewrite in C++20/Qt 6, built spec-first, with full test coverage and hard performance budgets.
 
@@ -27,7 +27,7 @@ It only reads: it never modifies, moves or runs anything in the project, and it 
 | ![A signal selected: writers, readers and its path](docs/signal.png) | ![The JTAG TAP state machine of neorv32's debug transport module](docs/fsm.png) |
 | ![KiCad theme, a process with its state machine](docs/kicad.png) | |
 
-*Screenshots show [neorv32](https://github.com/stnolting/neorv32) (BSD-3-Clause), opened straight from its `rtl/core` folder.*
+*Screenshots: the up-counter exercise from [VHDL_at_University](https://github.com/rhyloo/VHDL_at_University), and [neorv32](https://github.com/stnolting/neorv32) (BSD-3-Clause), opened straight from its `rtl/core` folder.*
 
 ## Build
 
